@@ -12,7 +12,7 @@
 <header><div class="wrap bar">
   <div class="brand"><div class="logo"><i></i><i></i><i></i></div>黄金哨兵</div>
   <nav aria-label="主要功能">
-    <button id="live" class="active">实时看板</button>
+    <button id="live" class="active">行情核对</button>
     <button id="replay">历史回放</button>
     <button id="log">预警记录</button>
   </nav>
@@ -26,7 +26,7 @@
 <div id="warning" hidden role="status"></div>
 <section id="player" hidden class="card">
   <div class="playrow"><b>历史回放</b><select id="day" aria-label="选择交易日"></select><span id="replayclock"></span>
-  <div class="grow"></div><button id="play" class="primary">播放</button><button class="outline" id="step">下一步</button><button class="outline" id="jump">下条预警</button><button class="simple" id="return">回到实时</button></div>
+  <div class="grow"></div><button id="play" class="primary">播放</button><button class="outline" id="step">下一步</button><button class="outline" id="jump">下条预警</button><button class="simple" id="return">回到看板</button></div>
   <input type="range" id="scrub" aria-label="回放时间" step="60">
 </section>
 <div id="board" class="dashboard">
@@ -46,6 +46,13 @@
  <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span><span id="countdown"></span></div>
 </section>
 <aside class="sidebar">
+ <section class="card" id="referenceCard" hidden>
+  <div class="row"><h2>与我的 MT4 核对</h2></div>
+  <p class="referenceCopy">采用 Exness 官方 XAUUSDm 逐笔卖出价。选择终端文件可逐根核对开、高、低、收。</p>
+  <button class="outline" id="compareOpen" type="button">选择 MT4 文件核对</button>
+  <p id="compareSummary" class="referenceCopy" aria-live="polite">个人终端待核验</p>
+  <a class="link" href="https://get.exness.help/hc/en-us/articles/360021547851-Tick-history" target="_blank" rel="noreferrer">查看 Exness 数据说明 ↗</a>
+ </section>
  <section id="signalCard" class="card signal">
   <div class="row"><h2>当前预警</h2><button type="button" id="signalHelp" class="link" aria-haspopup="dialog"><span data-i="help"></span>状态说明</button></div>
   <div id="signalText" aria-live="polite">
@@ -80,6 +87,8 @@
 <script src="chart.js"></script>
 <script src="minute-chart-data.js"></script>
 <script src="mt4-preview.js"></script>
+<script src="mt4-reconcile.js"></script>
+<script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
 <script src="app.js"></script>
 </body></html>

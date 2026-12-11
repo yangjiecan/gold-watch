@@ -21,7 +21,7 @@ document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i
 const chart=new GoldChart($('chart'));
 const kinds={focus:'收盘前 1 分钟','30m':'30 分钟内','1h':'提前 1 小时','2h':'提前 2 小时'};
 const states={pending:'待确认',hit:'已命中',miss:'未命中',unknown:'数据不足'};
-const statusText={open:'实时',warming:'预热中',stale:'报价延迟',waiting:'等待接入',closed:'休市',replay:'历史回放'};
+const statusText={open:'实时',warming:'预热中',stale:'报价延迟',waiting:'等待接入',closed:'休市',replay:'历史回放',archive:'延迟档案'};
 const cfg={sound:false,desktop:false,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}catch{}
 cfg.feed='public';
@@ -119,7 +119,7 @@ function notify(s){
  }
 }
 $('feed').onclick=()=>{
- showDialog('行情来源','<b>Biquote · ScoreCM</b><p>实时图表使用公开买卖报价的中间价。价格可能有延迟，也可能与交易平台不同。仅供模拟研究。</p><p>历史回放来自另一组历史行情，按北京时间显示。</p><a href="https://biquote.io/" target="_blank" rel="noopener noreferrer">查看行情来源</a>');
+ showDialog('行情来源','<b>Exness · XAUUSDm</b><p>行情核对及历史回放使用官方逐笔卖出价。档案分批发布，页面显示最近一笔的北京时间。同一交易商的不同服务器也可能存在细微差异。</p><a href="https://get.exness.help/hc/en-us/articles/360021547851-Tick-history" target="_blank" rel="noopener noreferrer">查看官方数据说明</a>');
 };
 $('rules').onclick=$('info').onclick=()=>{
  showDialog('看懂黄金预警','<b>看方向，也看时间</b><p>先看 30 分钟内的方向提示，再看收盘确认。1、2 小时提醒只预测届时是否值得看盘。时间均按北京时间显示。</p>'+
@@ -248,7 +248,7 @@ chart.onViewport=viewport=>{
  if($('visibleTime').textContent!==text)$('visibleTime').textContent=text;
  box.classList.toggle('panned',viewport.historical);
  $('followQuote').hidden=!viewport.historical;
- $('followQuote').textContent=mode==='replay'?'回到回放时刻':'回到最新';
+ $('followQuote').textContent=mode==='replay'?'回到回放时刻':view?.status==='archive'?'回到档案末尾':'回到最新';
 };
 $('followQuote').onclick=()=>chart.followLatest();
 function linkedPreviewPeriod(){
@@ -273,7 +273,8 @@ function previewFor(s){
 
 function minuteChartBars(replay, showBands, preview){
  // 回放多取 120 根预热数据，让最左侧可见分钟也能使用更早的行情。
- const rows=replay?currentReplayMinutes(view.now,showBands?421:301):liveMinutes;
+ const rows=view.referenceMinutes?view.referenceMinutes.slice(showBands?-421:-301):
+   replay?currentReplayMinutes(view.now,showBands?421:301):liveMinutes;
  if(!showBands||!rows.length)return rows;
  if(!preview)return GoldMinuteData.withBands(rows).slice(-301);
  const asOf=replay?view.now:view.time;
@@ -317,7 +318,7 @@ function drawChart(){
        const fitted=previewFor(view);
        chart.setData(fitted.bars,[],count,{showBands:true,signals:fitted.signals,periodSeconds:300,preview:true});
     }else{
-       chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300});
+       chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300,reference:view.status==='archive'});
     }
     $('blank').hidden=!!view.bars.length;
     if(!view.bars.length)$('blank').textContent='等待最新 5 分钟行情…';
@@ -335,6 +336,10 @@ function drawChart(){
  chart.setData(bars,[],num||60,{showBands:!!showBands,periodSeconds:60,preview});
  $('blank').hidden=!!last;
  if(!last)$('blank').textContent=minuteProblem||'正在读取 1 分钟行情…';
+ if(view.status==='archive'){
+    $('minuteNote').textContent='Exness 卖出价 · 已收盘分钟线';
+    return;
+ }
  const note=showBands&&last&&!Number.isFinite(last.upper)?
    '轨道预热中（需要 '+(preview?121:101)+' 根分钟线） · 预警按 5 分钟确认':'预警按 5 分钟确认';
  if(!last){$('minuteNote').textContent=note;return;}
@@ -406,7 +411,7 @@ function resetMinuteView(){
 }
 
 function requestMinuteChart(){
- if(!view||chartSeconds!==60||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
+ if(!view||view.status==='archive'||chartSeconds!==60||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
  const replay=mode==='replay';
  if(replay&&replayMinuteFile)return;
  if(!replay&&(!Number.isFinite(view.time)||mode!=='public'))return;
@@ -432,8 +437,52 @@ function requestMinuteChart(){
     }
  })();
 }
+function referenceLayout(){
+ const ref=mode==='public';
+ $('referenceCard').hidden=!ref;
+ $('signalCard').hidden=ref;
+ document.querySelector('.tracker').hidden=ref;
+ document.querySelector('.records').hidden=ref;
+ $('prefs').hidden=ref;
+ $('log').textContent=ref?'回放记录':'预警记录';
+ if(ref)$('source').textContent='Exness · 官方档案';
+}
+$('compareOpen').onclick=()=>{
+ const archive=view?.referenceData;
+ if(!archive){toast('请等档案加载完成');return}
+ showDialog('逐根核对 MT4 行情','<p>选择 MT4 历史中心导出的 CSV，或之前的 GoldCalibration 文件。文件只在当前浏览器内读取。</p>'+
+   '<div class="refFields"><label>文件周期<select id="refPeriod"><option value="300">5 分钟</option><option value="60">1 分钟</option></select></label>'+
+   '<label>服务器 UTC 时差（分钟）<input id="refOffset" type="number" min="-720" max="840" step="1" placeholder="GMT+0 填 0"></label></div>'+
+   '<input id="refFile" type="file" accept=".csv,.txt"><label><input type="checkbox" id="refSymbol"> 文件来自我的 Exness XAUUSDm 图表</label>'+
+   '<p>按 UTC 开盘时刻核对已收盘 K 线，价格精确到 0.001 美元。带有 UTC 时间的校准文件可留空时差。</p>'+
+   '<button class="primary" id="runCompare">开始核对</button><div id="refReport" role="status"></div>');
+ $('refPeriod').value=String(chartSeconds);
+ const output=$('refReport'),run=$('runCompare');
+ run.onclick=async()=>{
+    const f=$('refFile').files[0],offset=$('refOffset').value.trim();
+    if(!f||!$('refSymbol').checked){output.textContent='请先选择 CSV，并确认文件品种。';return}
+    if(f.size>64*1024*1024){output.textContent='请选择小于 64 MB 的文件，或缩短导出区间。';return}
+    const opts={periodSeconds:Number($('refPeriod').value),offsetMinutes:offset===''?null:Number(offset),symbol:'XAUUSDm'};
+    run.disabled=true;
+    try{
+       const bytes=new Uint8Array(await f.arrayBuffer());
+       const enc=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
+       const result=GoldReconcile.compare(new TextDecoder(enc).decode(bytes),archive,opts);
+       if(!result.ok){output.textContent=result.error;return}
+       const range=dateTime(result.rangeStart).slice(0,11)+' – '+dateTime(result.rangeEnd).slice(0,11)+'（北京）';
+       const summary=range+'，'+(opts.periodSeconds/60)+' 分钟。两边共有 '+result.overlap+' 根，四价相同 '+result.exact+' 根。';
+       const mismatch=result.firstMismatch;
+       const first=mismatch?'\n首个差异 '+dateTime(mismatch.t).slice(0,11)+'，'+({ohlcMismatch:'价格不同',actualOnly:'仅终端有',referenceOnly:'仅档案有'}[mismatch.type]||'数据不同')+'。':'';
+       output.textContent=summary+'\n四价不同 '+result.ohlcMismatch+' 根，仅终端有 '+result.actualOnly+' 根，仅档案有 '+result.referenceOnly+
+          ' 根。\n最大收盘价差 '+fmt(result.closeAbsMax)+' 美元。'+first+(result.excludedTrailing?'\n历史中心文件最后一根可能仍在形成，已排除。':'');
+       $('compareSummary').textContent='上次文件核对 · '+summary+' 区间内仅一方有 '+(result.actualOnly+result.referenceOnly)+' 根。';
+    }catch{output.textContent='文件读取失败，请检查导出格式。'}
+    finally{run.disabled=false}
+ };
+};
 function draw(s){
  const replay=mode==='replay';
+ const archive=s.status==='archive';
  $('source').textContent=replay?'历史回放':s.source;
  document.querySelector('.dot').className='dot '+s.status;
  $('price').textContent=fmt(s.price);
@@ -446,14 +495,14 @@ function draw(s){
  const delta=s.price-ref;
  $('delta').textContent=ref?(delta>=0?'+':'')+delta.toFixed(2)+'  ('+(delta>=0?'+':'')+(delta/ref*100).toFixed(2)+'%) · 近 1 小时':'';
  $('delta').className=ref?(delta>=0?'up':'down'):'';
- $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?(mode==='mt4'?'卖出价图':'中间价图')+' · 卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
- $('stamp').textContent=s.time?(replay?'回放报价':'最新报价')+' · 北京 '+dateTime(s.time):'';
- let problem=s.error||'';
+ $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?(archive||mode==='mt4'?'卖出价图':'中间价图')+' · 卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
+ $('stamp').textContent=s.time?(archive?'档案最后一笔':replay?'回放报价':'最新报价')+' · 北京 '+dateTime(s.time):'';
+ let problem=archive&&s.refreshIssue?'官方档案暂未更新，当前显示上次取得的数据。':s.error||'';
  if(s.status==='stale')problem='报价过期，已暂停新提醒，等待行情恢复。';
  if(s.status==='waiting'&&!problem)problem='正在连接黄金行情。也可以打开历史回放查看已记录信号。';
  if(s.status==='warming')problem='正在补齐连续 K 线，预热完成后自动恢复。';
  $('warning').textContent=problem;$('warning').hidden=!problem;
- $('foot').textContent=s.source+' · '+(replay?'按历史时间逐步呈现':'页面打开时监测 · 仅供模拟研究');
+ $('foot').textContent=s.source+' · '+(archive?'按 UTC 分桶，图表显示北京时间 · 终端一致性按导入区间核验':replay?'按历史时间逐步呈现':'页面打开时监测 · 仅供模拟研究');
  if(replay){
     const opts=Object.entries(s.days);
     if(!$('day').options.length)$('day').innerHTML=opts.reverse().map(([k])=>'<option>'+k+'</option>').join('');
@@ -465,10 +514,17 @@ function draw(s){
     $('jump').disabled=!s.next;
     if(!nextReplayTime(s))pause();
  }
- drawChart();requestMinuteChart();renderSignal(s);renderRows();clock();notify(s);
+ drawChart();requestMinuteChart();
+ if(!archive){renderSignal(s);renderRows();notify(s)}
+ clock();
 }
 function clock(){
  if(!view)return;
+ if(view.status==='archive'){
+    const age=Math.max(0,Math.floor((Date.now()/1000-view.time)/60));
+    $('countdown').textContent=age<60?'数据距今 '+age+' 分钟':'数据距今 '+Math.floor(age/60)+' 小时 '+(age%60)+' 分钟';
+    return;
+ }
  if(chartSeconds===60&&minuteRetryAt&&Date.now()>=minuteRetryAt)requestMinuteChart();
  const n=view.now+(mode==='replay'?0:Math.floor((Date.now()-received)/1000));
  if(mode!=='replay'&&view.status==='open'&&n-view.time>10){
@@ -478,11 +534,14 @@ function clock(){
  $('countdown').textContent=['open','replay'].includes(view.status)?(chartSeconds===60?'1 分钟收盘 ':'收盘 ')+pad(Math.floor(wait/60))+':'+pad(wait%60):'已暂停';
 }
 function pause(){playing=false;clearTimeout(timer);$('play').textContent='播放'}
+async function loadPlatformState(mode,at,jump){
+ return GoldCloud.state(mode,at,jump);
+}
 async function refresh(force=false,jump=false){
  if(pending&&!force)return;
  const n=++seq; pending=true;
  try{
-    const s=await GoldCloud.state(mode,at,jump);
+    const s=mode==='public'?await GoldReference.state():await loadPlatformState(mode,at,jump);
     if(n!==seq)return;
     online=true;received=Date.now();view=s;
     if(mode==='replay')at=s.now;
@@ -495,6 +554,11 @@ async function refresh(force=false,jump=false){
  }catch(err){
     if(n!==seq)return;
     console.error(err);online=false;pause();
+    if(mode==='public'){
+       $('status').textContent='档案暂不可用';$('status').className='pill stale';
+       $('warning').hidden=false;$('warning').textContent='读取 Exness 档案失败，稍后自动重试。';
+       $('blank').textContent='等待 Exness 官方档案';return;
+    }
     if(view)view.status='stale';
     renderSignal(view||{status:'stale',bars:[],alerts:[]});
     if(!view)$('blank').textContent='正在重试，可先查看历史回放';
@@ -503,12 +567,13 @@ async function refresh(force=false,jump=false){
  }finally{if(n===seq)pending=false}
 }
 function switchPage(next){
- if(next!=='log'){
-    const feed=next==='replay'?'replay':cfg.feed;
+ if(next!=='log'||mode==='public'){
+    const feed=next==='replay'||next==='log'?'replay':cfg.feed;
     if(feed!==mode){view=null;mode=feed;resetMinuteView();if(mode==='mt4')chartSeconds=300;chart.setData([],[],count);$('tbody').innerHTML='';$('price').textContent='—';$('status').textContent='加载中'}
     $('filterKind').value='';$('filterState').value='';
  }
  tab=next;pause();pageIndex=0;
+ referenceLayout();
  for(const name of ['live','log','replay'])$(name).classList.toggle('active',name===tab);
  $('logTitle').hidden=$('statcards').hidden=tab!=='log';
  $('board').hidden=$('all').hidden=tab==='log';
@@ -563,6 +628,7 @@ $('filterKind').onchange=$('filterState').onchange=()=>{pageIndex=0;renderRows()
 $('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageIndex++;renderRows()};
 async function background(){
  if(mode!=='replay'){refresh();return}
+ if(cfg.feed==='public')return;
  if(!cfg.desktop&&!cfg.sound)return;
  try{
    const s=await GoldCloud.state('public');
@@ -570,4 +636,4 @@ async function background(){
  }catch{}
 }
 $('referenceLink').onclick=showReference;
-quick();refresh();setInterval(background,2500);setInterval(clock,1000);
+referenceLayout();quick();refresh();setInterval(background,2500);setInterval(clock,1000);

@@ -98,6 +98,7 @@
           this.bars[this.bars.length - 1 - this.offset]?.t;
       }
       this.periodSeconds = period;
+      this.reference = options.reference === true;
       this.preview = options.preview === true;
       this.bars = bars || [];
       this.alerts = period === 300 && !this.preview ? alerts || [] : [];
@@ -266,7 +267,7 @@
       max += pad;
       const slotX = slot => left + (slot + 0.5) * step;
       const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
-      const top = !minuteView && height >= 180 && right >= 190 ? 24 : 0;
+      const top = !minuteView && !this.reference && height >= 180 && right >= 190 ? 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
       const zones = this.zones.filter(z => z.index >= first && z.index < end);
       this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
