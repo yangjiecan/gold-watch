@@ -23,6 +23,13 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 .chartPeriods{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:#f1f3f4;white-space:nowrap}
 .chartPeriods button{padding:4px 9px;border-radius:6px;font-weight:550;color:var(--sub)}
 .chartPeriods button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 3px #23324026}
+#mt4Preview{border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--sub);font-size:12px}
+#mt4Preview[aria-pressed=true]{border-color:#c1cde1;background:#edf2fa;color:#294c7b;font-weight:600}
+#mt4Note{margin:6px 24px 0;color:#46576d;font-size:12px;line-height:1.55}
+#chartLevels.previewView>div:first-child i{background:#c63d42}
+#chartLevels.previewView>div:nth-child(2) i{background:repeating-linear-gradient(90deg,#8894a5,#8894a5 3px,transparent 3px,transparent 5px)}
+#chartLevels.previewView>div:nth-child(3) i{background:#3463be}
+@media(max-width:550px){#mt4Note{margin:6px 8px 0}}
 #chartLevels.minuteView>div{display:none}
 #chartLevels #minuteNote{color:var(--sub);line-height:1.5}
 .chartWindow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:4px 24px 0;color:var(--sub);font-size:12px}

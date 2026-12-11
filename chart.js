@@ -14,6 +14,7 @@
   const LONG = { label: '做多', edge: '#C83427', fill: 'rgba(239, 63, 42, .36)' };
   const SHORT = { label: '做空', edge: '#267B24', fill: 'rgba(65, 166, 47, .37)' };
   const PENDING = '#B27B1A';
+  const PREVIEW_RAILS = { upper: '#C9514B', lower: '#4779B4', mid: '#A1ACB5' };
 
   function indexAtOrAfter(bars, time) {
     let low = 0;
@@ -97,8 +98,9 @@
           this.bars[this.bars.length - 1 - this.offset]?.t;
       }
       this.periodSeconds = period;
+      this.preview = period === 300 && options.preview === true;
       this.bars = bars || [];
-      this.alerts = period === 300 ? alerts || [] : [];
+      this.alerts = period === 300 && !this.preview ? alerts || [] : [];
       this.zones = period === 300 ? signalZones(this.bars, options.signals || []) : [];
       this.showBands = period === 300 && options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
@@ -357,12 +359,13 @@
       ctx.textAlign = 'left';
       ctx.font = '500 12px ' + FONT;
       for (const [i, style] of [LONG, SHORT].entries()) {
-        const x = 9 + i * 65;
+        const x = 9 + i * (this.preview ? 86 : 65);
         badge(ctx, x, 7, 11, 11, style.fill, 2);
         ctx.fillStyle = style.edge;
-        ctx.fillText((i ? '↓ ' : '↑ ') + style.label, x + 15, 13);
+        const label = this.preview ? (i ? '候选下破' : '候选上破') : style.label;
+        ctx.fillText((i ? '↓ ' : '↑ ') + label, x + 15, 13);
       }
-      if (this.layout.right >= 225) {
+      if (!this.preview && this.layout.right >= 225) {
         ctx.fillStyle = PENDING;
         ctx.fillText('△ 待确认', 141, 13);
       }
@@ -417,13 +420,13 @@
         for (let i = first + 1; i < end; i++) ctx.lineTo(x(i), y(bars[i].upper));
         for (let i = end - 1; i >= first; i--) ctx.lineTo(x(i), y(bars[i].lower));
         ctx.closePath();
-        ctx.fillStyle = 'rgba(227, 179, 68, 0.075)';
+        ctx.fillStyle = this.preview ? 'rgba(106, 122, 137, 0.035)' : 'rgba(227, 179, 68, 0.075)';
         ctx.fill();
         first = end;
       }
       ctx.lineWidth = 1.2;
       for (const key of ['upper', 'lower', 'mid']) {
-        ctx.strokeStyle = key === 'mid' ? '#C5A14F' : '#D8B66F';
+        ctx.strokeStyle = this.preview ? PREVIEW_RAILS[key] : (key === 'mid' ? '#C5A14F' : '#D8B66F');
         ctx.setLineDash(key === 'mid' ? [5, 5] : []);
         ctx.beginPath();
         let active = false;
@@ -499,11 +502,21 @@
       const bx = px < right / 2 ? right - 135 : 7;
       const zone = zones.findLast(z => index + first >= z.index - 5 && index + first < z.index &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const rows = zone ? [
-        [(zone.side > 0 ? LONG : SHORT).label + '确认', clock(zone.time).slice(6)],
-        ['参考入场', (zone.side > 0 ? zone.high : zone.low).toFixed(3)],
-        ['参考止损', (zone.side > 0 ? zone.low : zone.high).toFixed(3)]
-      ] : [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
+      let rows;
+      if (!zone) {
+        rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
+      } else if (this.preview) {
+        rows = [
+          [zone.side > 0 ? '候选上破时间' : '候选下破时间', clock(zone.time).slice(6)],
+          ['五根最高', zone.high.toFixed(3)], ['五根最低', zone.low.toFixed(3)]
+        ];
+      } else {
+        rows = [
+          [(zone.side > 0 ? LONG : SHORT).label + '确认', clock(zone.time).slice(6)],
+          ['参考入场', (zone.side > 0 ? zone.high : zone.low).toFixed(3)],
+          ['参考止损', (zone.side > 0 ? zone.low : zone.high).toFixed(3)]
+        ];
+      }
       badge(ctx, bx, top + 6, 128, 13 + rows.length * 22, 'rgba(30, 44, 56, 0.94)', 7);
       ctx.font = '12px ' + FONT;
       for (const [i, [title, detail]] of rows.entries()) {

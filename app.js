@@ -251,8 +251,24 @@ chart.onViewport=viewport=>{
  $('followQuote').textContent=mode==='replay'?'回到回放时刻':'回到最新';
 };
 $('followQuote').onclick=()=>chart.followLatest();
+let previewSelected=location.hash==='#mt4-preview';
+let previewInput=null, previewResult=null;
+
+function previewFor(s){
+ if(previewInput===s&&previewResult)return previewResult;
+ const replay=mode==='replay';
+ const asOf=replay?s.now:s.time;
+ if(!Number.isFinite(asOf)||!s.bars.length)return {bars:[],signals:[]};
+ const last=s.bars.at(-1);
+ const forming=!replay&&last.t<=asOf&&asOf<last.t+300?{...last,observedAt:asOf}:undefined;
+ const result=GoldMt4Preview.compute(s.bars,asOf,forming);
+ previewInput=s;previewResult=result;
+ return result;
+}
+
 function drawChart(){
  const minute=chartSeconds===60;
+ const preview=!minute&&previewSelected;
  const ranges=minute?minuteRanges:fiveMinuteRanges;
  document.querySelectorAll('[data-len]').forEach((b,i)=>{
     b.textContent=ranges[i][0];
@@ -264,15 +280,24 @@ function drawChart(){
     b.disabled=mode==='mt4'&&b.dataset.seconds==='60';
     if(b.dataset.seconds==='60')b.title=b.disabled?'当前 MT4 接入只提供 5 分钟 K 线':'每根 K 线代表 1 分钟';
  });
- $('bands').hidden=minute;
+ $('bands').hidden=minute||preview;
+ $('mt4Preview').hidden=minute;
+ $('mt4Preview').setAttribute('aria-pressed',String(preview));
+ $('mt4Note').hidden=!preview;
+ $('chartLevels').classList.toggle('previewView',preview);
  $('bands').setAttribute('aria-pressed',String(cfg.bands));
  $('chartLevels').classList.toggle('minuteView',minute);
  $('minuteNote').hidden=!minute;
- $('chart').setAttribute('aria-label',minute?'黄金一分钟蜡烛图':'黄金五分钟蜡烛图');
+ $('chart').setAttribute('aria-label',minute?'黄金一分钟蜡烛图':preview?'黄金五分钟 MT4 拟合对照图':'黄金五分钟蜡烛图');
  if(!view)return;
  if(!minute){
     if(mode==='replay')showReplayQuote(view.bars,view.price,view.time,300);
-    chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300});
+    if(preview){
+       const fitted=previewFor(view);
+       chart.setData(fitted.bars,[],count,{showBands:true,signals:fitted.signals,periodSeconds:300,preview:true});
+    }else{
+       chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300});
+    }
     $('blank').hidden=!!view.bars.length;
     if(!view.bars.length)$('blank').textContent='等待最新 5 分钟行情…';
     return;
@@ -484,6 +509,18 @@ $('day').onchange=()=>{pause();at=view.days[$('day').value][0];chart.reset();ref
 $('scrub').onchange=()=>{pause();at=Number($('scrub').value);chart.reset();refresh(true)};
 $('scrub').oninput=()=>{pause();$('replayclock').textContent='北京 '+dateTime(Number($('scrub').value)).slice(0,11)};
 $('bands').onclick=()=>{cfg.bands=!cfg.bands;save();drawChart()};
+$('mt4Preview').onclick=()=>{
+ previewSelected=!previewSelected;
+ if(!previewSelected&&location.hash==='#mt4-preview')history.replaceState(null,'',location.pathname+location.search);
+ drawChart();
+};
+window.addEventListener('hashchange',()=>{
+ if(location.hash==='#mt4-preview'){
+    previewSelected=true;
+    if(chartSeconds!==300)document.querySelector('[data-seconds="300"]').click();
+    else drawChart();
+ }
+});
 $('reset').onclick=()=>chart.reset();
 document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{
  const period=Number(b.dataset.seconds);
