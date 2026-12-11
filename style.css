@@ -21,6 +21,11 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 .paginator{justify-content:flex-end;gap:8px;padding:15px 20px;border-top:1px solid var(--border)}.paginator span{margin-right:12px;color:var(--sub);font-size:12px}footer{margin:15px 4px;color:var(--muted);font-size:12px}
 #warning{border:1px solid #e8d7b4;background:#fff6e4;border-radius:9px;color:#795416;padding:12px 16px;margin-bottom:15px}
 .referenceCopy{margin:10px 0;color:var(--sub);font-size:13px;line-height:1.6}
+.experimentLabel{color:#79591c;background:#fbf5e7;padding:2px 7px;border-radius:5px;font-size:12px}
+#nextCandleCard h3{font-size:20px;margin:10px 0 4px}
+#nextCandleCard p{color:var(--sub);font-size:12.5px;line-height:1.6}
+#nextCandleCard p:empty{display:none}
+@media(max-width:550px){header .bar nav{gap:clamp(9px,4vw,23px)}}
 #compareOpen{color:var(--ink);margin:2px 0}
 .refFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .refFields label{font-size:12px;color:var(--sub);display:grid;gap:3px}

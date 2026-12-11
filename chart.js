@@ -76,9 +76,11 @@
       this.periodSeconds = 300;
       this.count = this.span = 96;
       this.offset = 0;
+      this.wheelPixels = 0;
+      this.fitAll = false;
       this.hover = this.drag = null;
       Object.assign(canvas.style, {
-        display: 'block', width: '100%', height: '100%', touchAction: 'pan-y', cursor: 'crosshair'
+        display: 'block', width: '100%', height: '100%', touchAction: 'pan-y pinch-zoom', cursor: 'crosshair'
       });
       this.bindEvents();
       if (typeof ResizeObserver !== 'undefined') {
@@ -109,19 +111,26 @@
       this.zones = signalZones(zoneBars, options.signals || []).filter(z => z.time <= asOf);
       this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
-      if (changedPeriod || this.count !== next || !this.bars.length) {
-        this.count = next;
+      const fitAll = options.fitAll === true;
+      const previousCount = this.count;
+      const changedRange = fitAll !== this.fitAll || (!fitAll && previousCount !== next);
+      this.count = next;
+      this.fitAll = fitAll;
+      if (changedPeriod || changedRange || !this.bars.length) {
         this.reset();
         return;
       }
+      if (fitAll && !this.offset && this.span === previousCount) this.span = next;
       // 新行情到达时，历史视图按最右一根的时间定位。
       if (anchor != null) {
+        const previousOffset = this.offset;
         if (period === 60) {
           this.offset = clamp(Math.round((this.bars.at(-1).t - anchor) / period), 0, this.maxOffset());
         } else {
           const index = this.bars.findIndex(b => b.t === anchor);
           this.offset = index < 0 ? 0 : Math.min(this.maxOffset(), this.bars.length - 1 - index);
         }
+        if (this.drag) this.drag.offset += this.offset - previousOffset;
       }
       this.draw();
     }
@@ -152,6 +161,7 @@
       const rounded = Math.round(length * factor);
       const next = factor < 1 ? Math.min(length - 1, rounded) : Math.max(length + 1, rounded);
       this.span = clamp(next, Math.min(12, total), total);
+      this.wheelPixels = 0;
       const fraction = Number.isFinite(anchor) ? clamp(anchor, 0, 1) : 1;
       this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
       this.draw();
@@ -159,6 +169,7 @@
 
     followLatest() {
       this.offset = 0;
+      this.wheelPixels = 0;
       this.hover = null;
       this.draw();
     }
@@ -225,6 +236,7 @@
       }
       this.offset = 0;
       this.span = this.count;
+      this.wheelPixels = 0;
       this.hover = this.drag = null;
       this.draw();
     }
@@ -249,7 +261,9 @@
       canvas.addEventListener('pointerdown', event => {
         if (!this.layout || event.button !== 0 || this.drag) return;
         const pointer = position(event);
-        this.drag = { id: event.pointerId, x: pointer.x, offset: this.offset };
+        this.drag = { id: event.pointerId, x: pointer.x, y: pointer.y, offset: this.offset,
+          axis: event.pointerType === 'touch' ? null : 'x' };
+        this.wheelPixels = 0;
         canvas.setPointerCapture(event.pointerId);
         this.hover = pointer;
         this.draw();
@@ -259,7 +273,14 @@
         const pointer = position(event);
         if (this.drag) {
           if (event.pointerId !== this.drag.id) return;
-          const moved = Math.round((pointer.x - this.drag.x) / this.layout.step);
+          const dx = pointer.x - this.drag.x;
+          if (!this.drag.axis) {
+            const dy = pointer.y - this.drag.y;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+            this.drag.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+          }
+          if (this.drag.axis === 'y') return;
+          const moved = Math.round(dx / this.layout.step);
           this.offset = clamp(this.drag.offset + moved, 0, this.maxOffset());
         }
         this.hover = pointer;
@@ -281,12 +302,25 @@
         this.draw();
       });
       canvas.addEventListener('wheel', event => {
-        if (!this.layout || this.drag || !event.deltaY || event.ctrlKey) return;
+        const dx = event.deltaX || 0;
+        const dy = event.deltaY || 0;
+        if (!this.layout || this.drag || event.ctrlKey || event.metaKey ||
+            Math.abs(dx) <= Math.abs(dy) * 1.2 || !this.maxOffset()) {
+          this.wheelPixels = 0;
+          return;
+        }
+        const { left, right, step } = this.layout;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? right - left : 1;
         event.preventDefault();
-        const { left, step, length } = this.layout;
-        this.hover = position(event);
-        const fraction = (this.hover.x - left) / (step * length);
-        this.zoomBy(event.deltaY < 0 ? 0.83 : 1.2, fraction);
+        if (Math.sign(dx) !== Math.sign(this.wheelPixels)) this.wheelPixels = 0;
+        this.wheelPixels += dx * unit;
+        const slots = Math.trunc(this.wheelPixels / step);
+        if (!slots) return;
+        this.wheelPixels -= slots * step;
+        const offset = clamp(this.offset - slots, 0, this.maxOffset());
+        if (offset === this.offset) return;
+        this.offset = offset;
+        this.draw();
       }, { passive: false });
       canvas.addEventListener('dblclick', () => this.reset());
     }

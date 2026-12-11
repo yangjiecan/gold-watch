@@ -5,6 +5,9 @@ window.GoldMinuteData = (() => {
   let cached = null;
   let pending = null;
   let retryAt = 0;
+  const snapshots = new WeakMap();
+  const sampled = new Map();
+  let lastQuoteTime = 0;
 
   function limited() {
     const seconds = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
@@ -85,24 +88,82 @@ window.GoldMinuteData = (() => {
       throw new Error('请提供图表当前报价时间（Unix 秒）');
     }
     const bucket = Math.floor(nowEpochSeconds / 60) * 60;
-    let bars;
+    let snapshot;
     if (cached?.bucket === bucket && Date.now() - cached.at < 15000) {
-      bars = cached.bars;
+      snapshot = cached;
     } else {
       if (Date.now() < retryAt) throw limited();
       if (!pending || pending.bucket !== bucket) {
         const job = { bucket, task: null };
         job.task = read(bucket).then(result => {
-          if (pending === job) cached = { bucket, at: Date.now(), bars: result };
-          return result;
+          const loaded = { bucket, at: Date.now(), asOf: nowEpochSeconds, bars: result };
+          if (pending === job) cached = loaded;
+          return loaded;
         }).finally(() => {
           if (pending === job) pending = null;
         });
         pending = job;
       }
-      bars = await pending.task;
+      snapshot = await pending.task;
     }
-    return bars.map(bar => ({ ...bar }));
+    const rows = snapshot.bars.map(bar => ({ ...bar }));
+    snapshots.set(rows, snapshot);
+    return rows;
+  }
+
+  // 只对公开源的实时图调用。切换到回放、档案或 MT4 后清空逐笔覆盖层。
+  function resetQuotes() {
+    sampled.clear();
+    lastQuoteTime = 0;
+  }
+
+  function applyQuote(history, quote) {
+    const rows = Array.isArray(history) ? history : [];
+    if (!quote || quote.status !== 'open' ||
+        (quote.source != null && quote.source !== 'Biquote · ScoreCM')) return rows;
+    const { time, price } = quote;
+    if (!Number.isFinite(time) || Math.abs(Date.now() / 1000 - time) > 10 ||
+        !Number.isFinite(price) || price <= 0) return rows;
+    if (time > lastQuoteTime) {
+      const t = Math.floor(time / 60) * 60;
+      const sample = sampled.get(t);
+      if (sample) {
+        sample.h = Math.max(sample.h, price);
+        sample.l = Math.min(sample.l, price);
+        sample.c = price;
+        sample.time = time;
+      } else {
+        sampled.set(t, { t, o: price, h: price, l: price, c: price, time });
+        for (const minute of sampled.keys()) {
+          if (minute < t - 300 * 60) sampled.delete(minute);
+        }
+      }
+      lastQuoteTime = time;
+    }
+
+    const current = Math.floor(lastQuoteTime / 60) * 60;
+    let snapshot = snapshots.get(rows);
+    // 老请求迟到时，以已经接收的较新原始快照为准。
+    if (snapshot && cached && cached.bucket <= current && cached.asOf > snapshot.asOf) {
+      snapshot = cached;
+    }
+    const original = snapshot ? snapshot.bars : rows;
+    const byTime = new Map(original.map(bar => [bar.t, bar]));
+    for (const s of sampled.values()) {
+      const b = byTime.get(s.t);
+      if (!b || b.sampledOnly) {
+        byTime.set(s.t, { t: s.t, o: s.o, h: s.h, l: s.l, c: s.c,
+          sampledOnly: true, partialStart: true });
+        continue;
+      }
+      // 上游已收盘的 OHLC 优先；形成中的 OHLC 保留原开盘与中途观测到的极值。
+      if (s.t !== (snapshot?.bucket ?? current)) continue;
+      byTime.set(s.t, { ...b, h: Math.max(b.h, s.h), l: Math.min(b.l, s.l),
+        c: snapshot && s.time < snapshot.asOf ? b.c : s.c });
+    }
+    const result = Array.from(byTime.values()).sort((a, b) => a.t - b.t).slice(-301);
+    if (snapshot) snapshots.set(result, snapshot);
+    return result;
   }
 
   function withBands(bars) {
@@ -126,5 +187,5 @@ window.GoldMinuteData = (() => {
     });
   }
 
-  return Object.freeze({ load, withBands });
+  return Object.freeze({ load, withBands, applyQuote, resetQuotes });
 })();

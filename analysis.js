@@ -338,6 +338,7 @@ const PublicFeed = (() => {
   let quoteCache = null;
   let historyCache = null;
   let lastTime = 0;
+  let observed = null;
 
   async function request(url) {
     const controller = new AbortController();
@@ -434,9 +435,6 @@ const PublicFeed = (() => {
     }
     const bars = Array.from(valid.values()).sort((a, b) => a[0] - b[0]).slice(-288);
     if (!bars.length) throw new Error('没有可用的黄金五分钟行情');
-    if (open && bars.at(-1)[0] !== bucket) {
-      throw new Error('五分钟行情尚未跟上最新报价，等待刷新');
-    }
     if (!historyCache || bucket >= historyCache.bucket) {
       historyCache = { bucket, bars, fetched: Date.now() };
     }
@@ -454,12 +452,22 @@ const PublicFeed = (() => {
       if (marketState === 'open' && Math.abs(Date.now() / 1000 - time) > maxAge) {
         marketState = 'stale';
       }
+      let waitingForBar = false;
       if (marketState === 'open') {
         const current = bars.at(-1);
         const mid = Number((bid / 2 + ask / 2).toFixed(8));
-        current[2] = Math.max(current[2], mid);
-        current[3] = Math.min(current[3], mid);
-        current[4] = mid;
+        if (observed?.bucket !== bucket) observed = {bucket, high:mid, low:mid};
+        observed.high = Math.max(observed.high, mid);
+        observed.low = Math.min(observed.low, mid);
+        if (current[0] === bucket) {
+          current[2] = observed.high = Math.max(current[2], observed.high);
+          current[3] = observed.low = Math.min(current[3], observed.low);
+          current[4] = mid;
+        } else {
+          // 新桶尚无真实 OHLC，仅记住已见报价，下一轮继续取历史。
+          marketState = 'stale';
+          waitingForBar = true;
+        }
         lastTime = time;
       }
       return {
@@ -468,7 +476,7 @@ const PublicFeed = (() => {
         historyReady: marketState === 'open' && bars.length >= 106 &&
           bars.at(-6)[0] === bucket - 5 * period,
         source: 'Biquote · ScoreCM',
-        marketState,
+        marketState, waitingForBar,
       };
     }
   };
@@ -537,7 +545,7 @@ const GoldCloud = (() => {
     const older = derived.filter(ev => !log.has(ev.id) && ev.end<=start)
       .map(ev => ({...evaluated(ev,confirmed,start,times),backfill:true}));
     return {status, now, time:t, source:value.source, symbol:value.symbol, price, bid:value.bid, ask:value.ask,
-      bars, alerts:live.concat(older).sort((a,b)=>b.t-a.t), stats:totals(live), signals:confirmed};
+      bars, waitingForBar:!!value.waitingForBar, alerts:live.concat(older).sort((a,b)=>b.t-a.t), stats:totals(live), signals:confirmed};
   }
   async function state(mode, at, jump=false) {
     if (mode==='replay') {
