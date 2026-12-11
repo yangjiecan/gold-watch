@@ -250,6 +250,10 @@ chart.onViewport=viewport=>{
  markChartRange();
  const box=$('chartWindow');
  box.hidden=!viewport;
+ const scale=$('chartScale');
+ scale.hidden=!viewport?.channelExtendsScale;
+ const scaleLabel=chart.fitChannel?'放大蜡烛':'看完整通道';
+ if(scale.textContent!==scaleLabel)scale.textContent=scaleLabel;
  const last=viewport?.last;
  for(const k of ['upper','mid','lower']){
     const value=fmt(last?.[k],2);
@@ -273,6 +277,7 @@ chart.onViewport=viewport=>{
  $('followQuote').textContent=mode==='replay'?'回到回放时刻':view?.status==='archive'?'回到档案末尾':'回到最新';
 };
 $('followQuote').onclick=()=>chart.followLatest();
+$('chartScale').onclick=()=>{chart.fitChannel=!chart.fitChannel;chart.draw();};
 $('lastZone').onclick=()=>{
  if(chart.focusLatestZone()||chartSeconds!==60)return;
  document.querySelector('[data-seconds="300"]').click();

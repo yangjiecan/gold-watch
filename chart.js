@@ -78,6 +78,7 @@
       this.offset = 0;
       this.wheelPixels = 0;
       this.fitAll = false;
+      this.fitChannel = false;
       this.hover = this.drag = null;
       Object.assign(canvas.style, {
         display: 'block', width: '100%', height: '100%', touchAction: 'pan-y pinch-zoom', cursor: 'crosshair'
@@ -364,32 +365,28 @@
       const bars = this.bars.slice(first, end);
       const endTime = minuteView ? startTime + (length - 1) * 60 : bars.at(-1).t;
       const zones = this.visibleZones(bars, startTime, first, endTime + this.periodSeconds);
-      this.onViewport?.({
-        start: minuteView ? startTime : bars[0].t,
-        end: endTime,
-        last: bars.at(-1),
-        historical: this.offset > 0,
-        period: this.periodSeconds,
-        visibleZoneCount: zones.length,
-        latestZoneTime: this.zones.at(-1)?.time ?? null
-      });
       const step = (right - left - Math.min(26, right * 0.05)) / length;
       let min = Infinity;
       let max = -Infinity;
+      let channelLow = Infinity;
+      let channelHigh = -Infinity;
       for (const b of bars) {
         min = Math.min(min, b.l);
         max = Math.max(max, b.h);
         if (!this.showBands) continue;
-        if (Number.isFinite(b.lower)) min = Math.min(min, b.lower);
-        if (Number.isFinite(b.upper)) max = Math.max(max, b.upper);
+        if (Number.isFinite(b.lower)) channelLow = Math.min(channelLow, b.lower);
+        if (Number.isFinite(b.upper)) channelHigh = Math.max(channelHigh, b.upper);
       }
-      if (this.historyMarkers) {
-        for (const z of zones) {
-          min = Math.min(min, z.low);
-          max = Math.max(max, z.high);
-        }
+      for (const z of zones) {
+        min = Math.min(min, z.low);
+        max = Math.max(max, z.high);
       }
       if (!bars.length) min = max = this.bars[first].c;
+      // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
+      const margin = Math.max((max - min) * 0.10, 0.05);
+      const channelExtendsScale = channelLow < min - margin || channelHigh > max + margin;
+      min = Math.min(min, this.fitChannel ? channelLow : Math.max(channelLow, min - margin));
+      max = Math.max(max, this.fitChannel ? channelHigh : Math.min(channelHigh, max + margin));
       const pad = Math.max((max - min) * 0.06, 0.05);
       min -= pad;
       max += pad;
@@ -398,6 +395,16 @@
       const top = (!minuteView || this.projectMinutes) && height >= 180 && right >= 190 ? 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
       this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
+      this.onViewport?.({
+        start: minuteView ? startTime : bars[0].t,
+        end: endTime,
+        last: bars.at(-1),
+        historical: this.offset > 0,
+        period: this.periodSeconds,
+        visibleZoneCount: zones.length,
+        latestZoneTime: this.zones.at(-1)?.time ?? null,
+        channelExtendsScale
+      });
       this.drawAxes(bars);
       if (!bars.length) {
         ctx.fillStyle = MUTED;
