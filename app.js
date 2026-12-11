@@ -11,6 +11,9 @@ const paths={
  layers:'m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
  down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',
  reset:'M4 9a8.5 8.5 0 1 1-.1 6M4 3v6h6',
+ plus:'M5 12h14M12 5v14',minus:'M5 12h14',
+ expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+ collapse:'M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5',
  bell:'M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3V9Zm4 11q2 2 4 0',
  rise:'M5 19 19 5M6 5h13v13',fall:'M5 5l14 14M6 19h13V6'
 };
@@ -230,7 +233,17 @@ function renderSignal(s){
  list.innerHTML=active.slice(0,3).map(a=>'<button><span>'+kinds[a.kind]+'</span><b>'+windowLabel(a)+'</b></button>').join('');
  Array.from(list.children).forEach((b,i)=>{b.onclick=()=>inspect(active[i])});
 }
+const rangeButtons=Array.from(document.querySelectorAll('[data-len]'));
+function markChartRange(){
+ const preset=chart.span===chart.count;
+ rangeButtons.forEach((button,i)=>{
+    const selected=preset&&i===rangeIndex;
+    button.classList.toggle('active',selected);
+    if(button.getAttribute('aria-pressed')!==String(selected))button.setAttribute('aria-pressed',String(selected));
+ });
+}
 chart.onViewport=viewport=>{
+ markChartRange();
  const box=$('chartWindow');
  box.hidden=!viewport;
  const last=viewport?.last;
@@ -289,10 +302,8 @@ function drawChart(){
  const preview=previewSelected;
  const showBands=preview||cfg.bands;
  const ranges=minute?minuteRanges:fiveMinuteRanges;
- document.querySelectorAll('[data-len]').forEach((b,i)=>{
+ rangeButtons.forEach((b,i)=>{
     b.textContent=ranges[i][0];
-    b.classList.toggle('active',i===rangeIndex);
-    b.setAttribute('aria-pressed',String(i===rangeIndex));
  });
  document.querySelectorAll('[data-seconds]').forEach(b=>{
     b.setAttribute('aria-pressed',String(Number(b.dataset.seconds)===chartSeconds));
@@ -609,7 +620,65 @@ window.addEventListener('hashchange',()=>{
     else drawChart();
  }
 });
+chart.onZoomChange=({canZoomIn,canZoomOut})=>{
+ $('zoomIn').disabled=!canZoomIn;
+ $('zoomOut').disabled=!canZoomOut;
+};
+$('zoomIn').onclick=()=>chart.zoomBy(0.8);
+$('zoomOut').onclick=()=>chart.zoomBy(1.25);
 $('reset').onclick=()=>chart.reset();
+
+function bindChartFullscreen(){
+ const card=$('chartCard'),button=$('chartFull');
+ let stage=null, position=null, pendingChange=false;
+ function sync(){
+    const expanded=document.fullscreenElement===card||Boolean(stage?.open);
+    card.classList.toggle('chartExpanded',expanded);
+    document.body.classList.toggle('chartScreenOpen',expanded);
+    button.setAttribute('aria-pressed',String(expanded));
+    const label=expanded?'退出全屏':'全屏';
+    $('fullText').textContent=label;
+    button.title=label;
+    $('fullIcon').innerHTML=icon(expanded?'collapse':'expand');
+    requestAnimationFrame(()=>chart.resize());
+ }
+ function openPageView(){
+    const previousScroll={x:window.scrollX,y:window.scrollY};
+    position=document.createComment('K 线图表位置');
+    card.before(position);
+    stage=document.createElement('dialog');
+    stage.id='chartStage';
+    stage.setAttribute('aria-label','全屏 K 线图');
+    document.body.append(stage);
+    stage.append(card);
+    function restore(){
+       position.replaceWith(card);
+       stage.remove();stage=null;position=null;
+       sync();
+       window.scrollTo(previousScroll.x,previousScroll.y);
+       button.focus({preventScroll:true});
+    }
+    stage.addEventListener('close',restore,{once:true});
+    try{stage.showModal()}catch(error){restore();throw error}
+    sync();
+    button.focus({preventScroll:true});
+ }
+ document.addEventListener('fullscreenchange',sync);
+ button.onclick=async()=>{
+    if(pendingChange)return;
+    pendingChange=true;
+    try{
+       if(stage?.open){stage.close();return}
+       if(document.fullscreenElement===card){await document.exitFullscreen();return}
+       if(document.fullscreenEnabled&&card.requestFullscreen){
+          try{await card.requestFullscreen();sync();return}catch{}
+       }
+       openPageView();
+    }catch{toast('全屏切换失败，请重试')}
+    finally{pendingChange=false}
+ };
+}
+bindChartFullscreen();
 document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{
  const period=Number(b.dataset.seconds);
  if(chartSeconds===period||b.disabled)return;
@@ -621,8 +690,9 @@ document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{
  chartSeconds=period;resetMinuteView();
  drawChart();requestMinuteChart();clock();
 });
-document.querySelectorAll('[data-len]').forEach((b,i)=>b.onclick=()=>{
- rangeIndex=i;count=fiveMinuteRanges[i][1];drawChart()
+rangeButtons.forEach((b,i)=>b.onclick=()=>{
+ rangeIndex=i;count=fiveMinuteRanges[i][1];drawChart();
+ if(chart.span!==chart.count||chart.offset)chart.reset();
 });
 $('filterKind').onchange=$('filterState').onchange=()=>{pageIndex=0;renderRows()};
 $('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageIndex++;renderRows()};

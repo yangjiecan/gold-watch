@@ -133,6 +133,26 @@
       return Math.max(0, this.totalSlots() - this.span);
     }
 
+    zoomLimits() {
+      const total = this.totalSlots();
+      const visible = Math.min(this.span, total);
+      return { canZoomIn: visible > 12, canZoomOut: visible < total };
+    }
+
+    zoomBy(factor, anchor = 1) {
+      if (!Number.isFinite(factor) || factor <= 0 || factor === 1 || this.drag) return;
+      const total = this.totalSlots();
+      const length = Math.min(this.span, total);
+      const { canZoomIn, canZoomOut } = this.zoomLimits();
+      if (factor < 1 ? !canZoomIn : !canZoomOut) return;
+      const rounded = Math.round(length * factor);
+      const next = factor < 1 ? Math.min(length - 1, rounded) : Math.max(length + 1, rounded);
+      this.span = clamp(next, Math.min(12, total), total);
+      const fraction = Number.isFinite(anchor) ? clamp(anchor, 0, 1) : 1;
+      this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
+      this.draw();
+    }
+
     followLatest() {
       this.offset = 0;
       this.hover = null;
@@ -205,19 +225,23 @@
         event.preventDefault();
         const { left, step, length } = this.layout;
         this.hover = position(event);
-        const fraction = clamp((this.hover.x - left) / (step * length), 0, 1);
-        const span = Math.round(length * (event.deltaY < 0 ? 0.83 : 1.2));
-        const total = this.totalSlots();
-        this.span = clamp(span, Math.min(12, total), total);
-        // 鼠标指向的 K 线在缩放前后尽量留在原位。
-        this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
-        this.draw();
+        const fraction = (this.hover.x - left) / (step * length);
+        this.zoomBy(event.deltaY < 0 ? 0.83 : 1.2, fraction);
       }, { passive: false });
       canvas.addEventListener('dblclick', () => this.reset());
     }
 
     draw() {
       const { ctx, width, height } = this;
+      if (this.onZoomChange) {
+        const limits = this.zoomLimits();
+        const prior = this.lastZoom;
+        if (prior?.handler !== this.onZoomChange || prior.canZoomIn !== limits.canZoomIn ||
+            prior.canZoomOut !== limits.canZoomOut) {
+          this.lastZoom = { handler: this.onZoomChange, ...limits };
+          this.onZoomChange(limits);
+        }
+      }
       this.layout = null;
       ctx.clearRect(0, 0, width, height);
       if (width < 100 || height < 80) return;

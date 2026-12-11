@@ -30,7 +30,7 @@
   <input type="range" id="scrub" aria-label="回放时间" step="60">
 </section>
 <div id="board" class="dashboard">
-<section class="card chartCard">
+<section class="card chartCard" id="chartCard" aria-label="黄金 K 线图表">
  <div class="chartHead">
   <div class="asset"><span class="goldcoin" data-i="gold"></span><h1>现货黄金</h1><span id="symbol">XAUUSD</span><span id="status" class="pill">连接中</span></div>
   <div class="quote"><strong id="price">—</strong><span id="delta">等待报价</span></div>
@@ -38,7 +38,15 @@
  </div>
  <div class="tools">
   <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button></div><button class="toggle" id="bands" aria-pressed="true"><span data-i="layers"></span>价格通道</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
-  <div class="range"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button><button id="reset" class="icon" aria-label="复位图表" title="复位图表" data-i="reset"></button></div>
+  <div class="chartViewTools">
+   <div class="range" role="group" aria-label="图表时间范围"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button></div>
+   <div class="chartActions" role="group" aria-label="图表视图">
+    <button type="button" id="zoomOut" aria-controls="chart" aria-label="缩小 K 线" title="缩小 K 线" data-i="minus" disabled></button>
+    <button type="button" id="zoomIn" aria-controls="chart" aria-label="放大 K 线" title="放大 K 线" data-i="plus" disabled></button>
+    <button type="button" id="reset" aria-controls="chart" aria-label="复位图表" title="恢复所选时间范围" data-i="reset"></button>
+    <button type="button" id="chartFull" aria-controls="chartCard" aria-pressed="false"><span id="fullIcon" data-i="expand"></span><span id="fullText">全屏</span></button>
+   </div>
+  </div>
  </div>
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
