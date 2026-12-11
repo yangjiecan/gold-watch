@@ -1,6 +1,34 @@
 // Exness 官方档案。先显示带截止时间的随站快照，后台检查官方日档更新。
 window.GoldReference=(()=>{
   let snapshot=null, initial=null, refreshJob=null, checkedAt=0, lastError='', worker=null;
+  const nyHour=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',hourCycle:'h23'});
+
+  // 与五分钟模型相同的收盘确认规则。仅使用当前柱和此前已有的通道、价格。
+  function historicalSignals(bars){
+    const signals=[];
+    let hour=-1, day=null, runStart=0, lastUp=-6, lastDown=-6;
+    for(let i=0;i<bars.length;i++){
+      const b=bars[i], utcHour=Math.floor(b.t/3600);
+      if(utcHour!==hour){
+        hour=utcHour;
+        const west=((hour%24)-Number(nyHour.format(hour*3600000))+24)%24;
+        const currentDay=Math.floor((hour-west+6)/24); // 纽约时间 18:00 换日
+        if(currentDay!==day){day=currentDay;runStart=i}
+      }
+      if(i && b.t-bars[i-1].t!==300)runStart=i;
+      if(i===runStart){lastUp=lastDown=-6}
+      if(i<106 || i-runStart<5)continue;
+      const previous=bars.slice(i-5,i);
+      if(i-lastUp>5 && previous.some(p=>p.l<=p.lower) && previous.every(p=>b.c>p.h)){
+        signals.push([b.t+300,1]);lastUp=i;
+      }
+      if(i-lastDown>5 && previous.some(p=>p.h>=p.upper) && previous.every(p=>b.c<p.l)){
+        signals.push([b.t+300,-1]);lastDown=i;
+      }
+    }
+    return signals;
+  }
+
   function receive(data){
     if(data.symbol!=='XAUUSDm'||data.source!=='Exness'||!Number.isFinite(data.quoteTime)||
        !(data.ask>=data.bid&&data.bid>0)||!data.bars?.length||!data.minutes?.length){
@@ -18,7 +46,7 @@ window.GoldReference=(()=>{
     });
     const bars=GoldMinuteData.withBands(candles(data.bars,300));
     const minutes=candles(data.minutes,60);
-    snapshot={raw:data,bars,minutes};
+    snapshot={raw:data,bars,minutes,signals:historicalSignals(bars)};
   }
   function update(){
     if(refreshJob)return refreshJob;
@@ -49,11 +77,11 @@ window.GoldReference=(()=>{
     if(!snapshot)throw Error(lastError||'Exness 参考行情暂不可用');
     // 官方日档分批更新；网页打开期间每 15 分钟检查一次。
     if(Date.now()-checkedAt>900000)void update();
-    const {raw,bars,minutes}=snapshot;
+    const {raw,bars,minutes,signals}=snapshot;
     return {status:'archive',now:Math.floor(Date.now()/1000),time:raw.quoteTime,
       source:'Exness · 官方档案',symbol:raw.symbol,price:raw.bid,bid:raw.bid,ask:raw.ask,
       bars,referenceMinutes:minutes,referenceData:raw,refreshIssue:lastError,
-      alerts:[],signals:[],stats:Object.fromEntries(['focus','30m','1h','2h'].map(k=>[k,{hit:0,total:0}]))};
+      alerts:[],signals,stats:Object.fromEntries(['focus','30m','1h','2h'].map(k=>[k,{hit:0,total:0}]))};
   }
   return Object.freeze({state});
 })();

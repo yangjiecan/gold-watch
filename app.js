@@ -259,11 +259,21 @@ chart.onViewport=viewport=>{
  const text=(viewport.historical?'查看历史':'图中 K 线')+' · 北京 '+range+
    (viewport.historical&&Number.isFinite(last?.upper)?' · 下方轨值取图中最后一根':'');
  if($('visibleTime').textContent!==text)$('visibleTime').textContent=text;
+ const empty=viewport.visibleZoneCount===0;
+ $('zoneStatus').hidden=!empty;
+ $('zoneStatus').textContent=previewSelected?'本段暂无候选色块':'本段暂无历史色块';
+ $('lastZone').hidden=!empty||!Number.isFinite(viewport.latestZoneTime);
+ if(!$('lastZone').hidden)$('lastZone').title='定位到北京 '+dateTime(viewport.latestZoneTime).slice(0,11)+' 的 5 分钟色块';
  box.classList.toggle('panned',viewport.historical);
  $('followQuote').hidden=!viewport.historical;
  $('followQuote').textContent=mode==='replay'?'回到回放时刻':view?.status==='archive'?'回到档案末尾':'回到最新';
 };
 $('followQuote').onclick=()=>chart.followLatest();
+$('lastZone').onclick=()=>{
+ if(chart.focusLatestZone()||chartSeconds!==60)return;
+ document.querySelector('[data-seconds="300"]').click();
+ chart.focusLatestZone();
+};
 function linkedPreviewPeriod(){
  if(location.hash==='#mt4-preview-1m')return 60;
  if(location.hash==='#mt4-preview')return 300;
@@ -300,6 +310,7 @@ function minuteChartBars(replay, showBands, preview){
 function drawChart(){
  const minute=chartSeconds===60;
  const preview=previewSelected;
+ const asOf=mode==='replay'?view?.now:view?.time;
  const showBands=preview||cfg.bands;
  const ranges=minute?minuteRanges:fiveMinuteRanges;
  rangeButtons.forEach((b,i)=>{
@@ -314,7 +325,7 @@ function drawChart(){
  $('mt4Preview').setAttribute('aria-pressed',String(preview));
  $('mt4Note').hidden=!preview;
  if(preview)$('mt4Note').textContent=minute?
-   '分钟红蓝轨沿用 5 分钟拟合参数，最近约 64 根分钟线可能回算。':
+   '分钟红蓝轨沿用 5 分钟拟合参数，最近约 64 根分钟线可能回算。色块来自已收盘的 5 分钟候选突破。':
    '红蓝轨为截图拟合，最近约 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。';
  $('chartLevels').classList.toggle('previewView',preview);
  $('chartLevels').classList.toggle('withBands',!!showBands);
@@ -327,9 +338,9 @@ function drawChart(){
     if(mode==='replay')showReplayQuote(view.bars,view.price,view.time,300);
     if(preview){
        const fitted=previewFor(view);
-       chart.setData(fitted.bars,[],count,{showBands:true,signals:fitted.signals,periodSeconds:300,preview:true});
+       chart.setData(fitted.bars,[],count,{showBands:true,signals:fitted.signals,asOf,periodSeconds:300,preview:true,reference:view.status==='archive'});
     }else{
-       chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300,reference:view.status==='archive'});
+       chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,asOf,periodSeconds:300,reference:view.status==='archive'});
     }
     $('blank').hidden=!!view.bars.length;
     if(!view.bars.length)$('blank').textContent='等待最新 5 分钟行情…';
@@ -344,7 +355,9 @@ function drawChart(){
  }
  const span=ranges[rangeIndex][1];
  const num=span||(last?1+Math.round((last.t-bars[0].t)/60):60);
- chart.setData(bars,[],num||60,{showBands:!!showBands,periodSeconds:60,preview});
+ const fiveMinuteSignals=preview?previewFor(view).signals:view.signals;
+ chart.setData(bars,[],num||60,{showBands:!!showBands,periodSeconds:60,preview,
+   zoneBars:view.bars,signals:fiveMinuteSignals,asOf,reference:view.status==='archive'});
  $('blank').hidden=!!last;
  if(!last)$('blank').textContent=minuteProblem||'正在读取 1 分钟行情…';
  if(view.status==='archive'){

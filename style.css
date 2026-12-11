@@ -43,6 +43,8 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 .chartWindow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:4px 24px 0;color:var(--sub);font-size:12px}
 .chartWindow.panned{color:#885a13}
 #followQuote{color:#885a13;background:var(--tint);padding:2px 8px;border-radius:5px}
+#zoneStatus{color:var(--sub)}
+#lastZone{color:#704f17;text-decoration:underline;text-underline-offset:3px;padding:2px 0}
 @media(max-width:550px){.chartWindow{margin:4px 8px 0}}
 .tools{flex-wrap:wrap;gap:5px}
 .chartCard .tools{gap:8px 14px;padding-block:9px;background:#fbfcfc}

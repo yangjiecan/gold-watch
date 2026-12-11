@@ -40,7 +40,7 @@
       const high = Math.max(...prior.map(b => b.h));
       const low = Math.min(...prior.map(b => b.l));
       if (Number.isFinite(high) && Number.isFinite(low) && high > low) {
-        zones.push({ index: i, time, side, high, low });
+        zones.push({ index: i, time, side, high, low, start: time - 1800, end: time - 300 });
       }
     }
     return zones;
@@ -101,8 +101,12 @@
       this.reference = options.reference === true;
       this.preview = options.preview === true;
       this.bars = bars || [];
-      this.alerts = period === 300 && !this.preview ? alerts || [] : [];
-      this.zones = period === 300 ? signalZones(this.bars, options.signals || []) : [];
+      this.projectMinutes = period === 60 && Array.isArray(options.zoneBars);
+      this.historyMarkers = this.reference || this.projectMinutes;
+      this.alerts = period === 300 && !this.preview && !this.reference ? alerts || [] : [];
+      const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
+      const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
+      this.zones = signalZones(zoneBars, options.signals || []).filter(z => z.time <= asOf);
       this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
       if (changedPeriod || this.count !== next || !this.bars.length) {
@@ -157,6 +161,62 @@
       this.offset = 0;
       this.hover = null;
       this.draw();
+    }
+
+    focusLatestZone() {
+      const z = this.zones.at(-1);
+      if (!z || !this.bars.length) return false;
+      const minute = this.periodSeconds === 60;
+      let target = z.index;
+      if (minute) {
+        const available = this.bars;
+        const first = indexAtOrAfter(available, z.start);
+        const breakout = indexAtOrAfter(available, z.end);
+        if (available.at(-1).t + 60 < z.time || first === breakout ||
+            breakout >= available.length || available[breakout].t >= z.time) return false;
+        target = (z.time - available[0].t) / 60 - 1;
+      }
+      const total = this.totalSlots();
+      const minimum = minute ? 31 : 6;
+      this.span = Math.min(total, Math.max(this.span, minimum));
+      const right = total - this.offset - 1;
+      const left = right - this.span + 1;
+      const zoneStart = Math.max(0, minute ? target - 29 : target - 5);
+      if (zoneStart < left || target > right) {
+        this.offset = clamp(total - target - 1, 0, this.maxOffset());
+      } else {
+        this.offset = clamp(this.offset, 0, this.maxOffset());
+      }
+      this.hover = null;
+      this.draw();
+      return true;
+    }
+
+    visibleZones(bars, startTime, firstIndex, cutoff) {
+      const result = [];
+      if (!bars.length) return result;
+      for (const z of this.zones) {
+        if (z.time > cutoff || z.end <= bars[0].t || z.start > bars.at(-1).t) continue;
+        if (!this.projectMinutes) {
+          const left = Math.max(0, z.index - firstIndex - 5);
+          const right = z.index - firstIndex;
+          if (right > left) result.push({ ...z, spans: [[left, right, true]] });
+          continue;
+        }
+        // 只在有分钟报价的区段投影；空白分钟保留横轴距离。
+        const breakout = indexAtOrAfter(bars, z.end);
+        if (breakout === bars.length || bars[breakout].t >= z.time) continue;
+        const spans = [];
+        let i = indexAtOrAfter(bars, z.start);
+        while (i < bars.length && bars[i].t < z.end) {
+          const first = bars[i].t;
+          let last = first;
+          while (++i < bars.length && bars[i].t === last + 60 && bars[i].t < z.end) last = bars[i].t;
+          spans.push([(first - startTime) / 60, (last + 60 - startTime) / 60, last + 60 === z.end]);
+        }
+        if (spans.length) result.push({ ...z, spans });
+      }
+      return result;
     }
 
     reset() {
@@ -268,12 +328,16 @@
       const first = minuteView ? indexAtOrAfter(this.bars, startTime) : endSlot - length;
       const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
       const bars = this.bars.slice(first, end);
+      const endTime = minuteView ? startTime + (length - 1) * 60 : bars.at(-1).t;
+      const zones = this.visibleZones(bars, startTime, first, endTime + this.periodSeconds);
       this.onViewport?.({
         start: minuteView ? startTime : bars[0].t,
-        end: minuteView ? startTime + (length-1)*60 : bars.at(-1).t,
+        end: endTime,
         last: bars.at(-1),
         historical: this.offset > 0,
-        period: this.periodSeconds
+        period: this.periodSeconds,
+        visibleZoneCount: zones.length,
+        latestZoneTime: this.zones.at(-1)?.time ?? null
       });
       const step = (right - left - Math.min(26, right * 0.05)) / length;
       let min = Infinity;
@@ -285,15 +349,20 @@
         if (Number.isFinite(b.lower)) min = Math.min(min, b.lower);
         if (Number.isFinite(b.upper)) max = Math.max(max, b.upper);
       }
+      if (this.historyMarkers) {
+        for (const z of zones) {
+          min = Math.min(min, z.low);
+          max = Math.max(max, z.high);
+        }
+      }
       if (!bars.length) min = max = this.bars[first].c;
       const pad = Math.max((max - min) * 0.06, 0.05);
       min -= pad;
       max += pad;
       const slotX = slot => left + (slot + 0.5) * step;
       const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
-      const top = !minuteView && !this.reference && height >= 180 && right >= 190 ? 24 : 0;
+      const top = (!minuteView || this.projectMinutes) && height >= 180 && right >= 190 ? 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
-      const zones = this.zones.filter(z => z.index >= first && z.index < end);
       this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
       this.drawAxes(bars);
       if (!bars.length) {
@@ -383,14 +452,20 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.font = '500 12px ' + FONT;
+      const history = this.historyMarkers;
+      if (history) {
+        ctx.fillStyle = MUTED;
+        ctx.fillText('5 分钟', 9, 13);
+      }
       for (const [i, style] of [LONG, SHORT].entries()) {
-        const x = 9 + i * (this.preview ? 86 : 65);
+        const x = (history ? 53 : 9) + i * (this.preview ? 76 : 65);
         badge(ctx, x, 7, 11, 11, style.fill, 2);
         ctx.fillStyle = style.edge;
-        const label = this.preview ? (i ? '候选下破' : '候选上破') : style.label;
+        const direction = i ? '下破' : '上破';
+        const label = this.preview ? '候选' + direction : history ? direction : style.label;
         ctx.fillText((i ? '↓ ' : '↑ ') + label, x + 15, 13);
       }
-      if (!this.preview && this.layout.right >= 225) {
+      if (!this.preview && !history && this.layout.right >= 225) {
         ctx.fillStyle = PENDING;
         ctx.fillText('△ 待确认', 141, 13);
       }
@@ -399,34 +474,37 @@
 
     drawZones() {
       const { ctx } = this;
-      const { x, y, first, step, zones } = this.layout;
+      const { slotX, y, step, zones } = this.layout;
       ctx.save();
       for (const z of zones) {
         const long = z.side === 1;
         const style = long ? LONG : SHORT;
-        const left = x(z.index - first - 5) - step / 2;
-        const right = left + 5 * step;
         const top = y(z.high), bottom = y(z.low);
-        ctx.fillStyle = style.fill;
-        ctx.fillRect(left, top, right - left, bottom - top);
-        ctx.strokeStyle = style.edge;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = .55;
-        ctx.strokeRect(left, top, right - left, bottom - top);
-        ctx.globalAlpha = 1;
-        const edge = long ? top : bottom;
-        segment(ctx, left, edge, right, edge);
-        // 箭头放在右下角或右上角，避开突破柱的实体。
-        const tip = (long ? bottom : top) + z.side * 2;
-        const size = clamp(step * .5, 3, 5);
-        ctx.lineWidth = 2;
-        ctx.lineJoin = ctx.lineCap = 'round';
-        segment(ctx, right, tip, right, tip + z.side * size * 2);
-        ctx.beginPath();
-        ctx.moveTo(right - size, tip + z.side * size);
-        ctx.lineTo(right, tip);
-        ctx.lineTo(right + size, tip + z.side * size);
-        ctx.stroke();
+        for (const [start, end, arrow] of z.spans) {
+          const left = slotX(start) - step / 2;
+          const right = slotX(end) - step / 2;
+          ctx.fillStyle = style.fill;
+          ctx.fillRect(left, top, right - left, bottom - top);
+          ctx.strokeStyle = style.edge;
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = .55;
+          ctx.strokeRect(left, top, right - left, bottom - top);
+          ctx.globalAlpha = 1;
+          const edge = long ? top : bottom;
+          segment(ctx, left, edge, right, edge);
+          if (!arrow) continue;
+          // 箭头放在区间真正结束的一侧，不在报价缺口上绘制。
+          const tip = (long ? bottom : top) + z.side * 2;
+          const size = clamp(step * .5, 3, 5);
+          ctx.lineWidth = 2;
+          ctx.lineJoin = ctx.lineCap = 'round';
+          segment(ctx, right, tip, right, tip + z.side * size * 2);
+          ctx.beginPath();
+          ctx.moveTo(right - size, tip + z.side * size);
+          ctx.lineTo(right, tip);
+          ctx.lineTo(right + size, tip + z.side * size);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -501,7 +579,7 @@
 
     drawCrosshair(bars) {
       const { ctx, hover, width } = this;
-      const { left, right, top, bottom, length, step, min, max, x, y, first, zones, startTime } = this.layout;
+      const { left, right, top, bottom, length, step, min, max, x, y, zones, startTime } = this.layout;
       if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
       const slot = clamp(Math.floor((hover.x - left) / step), 0, length - 1);
       const time = startTime + slot * this.periodSeconds;
@@ -525,15 +603,17 @@
       ctx.fillText(price(value), (right + width) / 2, py);
       ctx.fillText(clock(b.t), tx, bottom + 14);
       if (bottom - top < 115 || right < 138) return;
-      const bx = px < right / 2 ? right - 135 : 7;
-      const zone = zones.findLast(z => index + first >= z.index - 5 && index + first < z.index &&
+      const zone = zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
+      const tipWidth = zone && this.historyMarkers ? Math.min(156, right - 12) : 128;
+      const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
       if (!zone) {
         rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
-      } else if (this.preview) {
+      } else if (this.preview || this.historyMarkers) {
+        const label = (this.historyMarkers ? '5 分钟' : '') + (this.preview ? '候选' : '');
         rows = [
-          [zone.side > 0 ? '候选上破时间' : '候选下破时间', clock(zone.time).slice(6)],
+          [label + (zone.side > 0 ? '上破时间' : '下破时间'), clock(zone.time).slice(6)],
           ['五根最高', zone.high.toFixed(3)], ['五根最低', zone.low.toFixed(3)]
         ];
       } else {
@@ -543,7 +623,7 @@
           ['参考止损', (zone.side > 0 ? zone.low : zone.high).toFixed(3)]
         ];
       }
-      badge(ctx, bx, top + 6, 128, 13 + rows.length * 22, 'rgba(30, 44, 56, 0.94)', 7);
+      badge(ctx, bx, top + 6, tipWidth, 13 + rows.length * 22, 'rgba(30, 44, 56, 0.94)', 7);
       ctx.font = '12px ' + FONT;
       for (const [i, [title, detail]] of rows.entries()) {
         ctx.fillStyle = '#C6D1DA';
@@ -551,7 +631,7 @@
         ctx.fillText(title, bx + 9, top + 23 + i * 22);
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'right';
-        ctx.fillText(detail, bx + 119, top + 23 + i * 22);
+        ctx.fillText(detail, bx + tipWidth - 9, top + 23 + i * 22);
       }
     }
   };
