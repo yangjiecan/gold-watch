@@ -383,11 +383,11 @@
       }
       if (!bars.length) min = max = this.bars[first].c;
       // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
-      const margin = Math.max((max - min) * 0.10, 0.05);
+      const margin = Math.max((max - min) * 0.04, 0.05);
       const channelExtendsScale = channelLow < min - margin || channelHigh > max + margin;
       min = Math.min(min, this.fitChannel ? channelLow : Math.max(channelLow, min - margin));
       max = Math.max(max, this.fitChannel ? channelHigh : Math.min(channelHigh, max + margin));
-      const pad = Math.max((max - min) * 0.06, 0.05);
+      const pad = Math.max((max - min) * (this.fitChannel ? 0.06 : 0.03), 0.05);
       min -= pad;
       max += pad;
       const slotX = slot => left + (slot + 0.5) * step;
