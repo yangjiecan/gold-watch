@@ -1,0 +1,447 @@
+(() => {
+  'use strict';
+
+  const UP = '#068577';
+  const DOWN = '#D8554E';
+  const ink = '#1F303D';
+  const MUTED = '#75818C';
+  const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const price = value => value.toFixed(2);
+  const clock = time => new Date((time + 8 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ');
+  const color = bar => bar.c >= bar.o ? UP : DOWN;
+  // 信号色遵循指标图例，独立于单根蜡烛的涨跌色。
+  const LONG = { label: '做多', edge: '#C83427', fill: 'rgba(239, 63, 42, .36)' };
+  const SHORT = { label: '做空', edge: '#267B24', fill: 'rgba(65, 166, 47, .37)' };
+  const PENDING = '#B27B1A';
+
+  function signalZones(bars, signals) {
+    // 信号记录收盘时间，K 线记录开盘时间。只框突破柱之前的五根。
+    const byClose = new Map(signals);
+    const zones = [];
+    for (let i = 5; i < bars.length; i++) {
+      const time = bars[i].t + 300;
+      const side = byClose.get(time);
+      if (side !== 1 && side !== -1) continue;
+      const prior = bars.slice(i - 5, i);
+      if (prior.some((b, j) => b.t !== time - (6 - j) * 300)) continue;
+      const high = Math.max(...prior.map(b => b.h));
+      const low = Math.min(...prior.map(b => b.l));
+      if (Number.isFinite(high) && Number.isFinite(low) && high > low) {
+        zones.push({ index: i, time, side, high, low });
+      }
+    }
+    return zones;
+  }
+
+  function segment(ctx, x, y, x2, y2) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  function badge(ctx, x, y, width, height, background, radius = 5) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fillStyle = background;
+    ctx.fill();
+  }
+
+  function axisStep(range, height) {
+    const target = range / Math.max(2, Math.floor(height / 54));
+    const base = 10 ** Math.floor(Math.log10(target));
+    return [1, 2, 2.5, 5, 10].find(n => n * base >= target) * base;
+  }
+
+  window.GoldChart = class GoldChart {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.bars = [];
+      this.alerts = [];
+      this.zones = [];
+      this.count = this.span = 96;
+      this.offset = 0;
+      this.hover = this.drag = null;
+      Object.assign(canvas.style, {
+        display: 'block', width: '100%', height: '100%', touchAction: 'pan-y', cursor: 'crosshair'
+      });
+      this.bindEvents();
+      if (typeof ResizeObserver !== 'undefined') {
+        this.observer = new ResizeObserver(() => this.resize());
+        this.observer.observe(canvas);
+      }
+      window.addEventListener('resize', () => this.resize());
+      this.resize();
+    }
+
+    setData(bars, alerts, count, options = {}) {
+      const anchor = this.offset ? this.bars[this.bars.length - 1 - this.offset]?.t : null;
+      this.bars = bars || [];
+      this.alerts = alerts || [];
+      this.zones = signalZones(this.bars, options.signals || []);
+      this.showBands = options.showBands !== false;
+      const next = Math.max(1, Math.floor(count) || 96);
+      if (this.count !== next || !this.bars.length) {
+        this.count = next;
+        this.reset();
+        return;
+      }
+      // 新行情到达时，历史视图按最右一根的时间定位。
+      if (anchor != null) {
+        const index = this.bars.findIndex(b => b.t === anchor);
+        this.offset = index < 0 ? 0 : Math.min(this.maxOffset(), this.bars.length - 1 - index);
+      }
+      this.draw();
+    }
+
+    maxOffset() {
+      return Math.max(0, this.bars.length - this.span);
+    }
+
+    reset() {
+      this.offset = 0;
+      this.span = this.count;
+      this.hover = this.drag = null;
+      this.draw();
+    }
+
+    resize() {
+      const box = this.canvas.getBoundingClientRect();
+      this.width = Math.round(box.width);
+      this.height = Math.round(box.height);
+      const ratio = window.devicePixelRatio || 1;
+      this.canvas.width = Math.round(this.width * ratio);
+      this.canvas.height = Math.round(this.height * ratio);
+      this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      this.draw();
+    }
+
+    bindEvents() {
+      const canvas = this.canvas;
+      const position = event => {
+        const rect = canvas.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      };
+      canvas.addEventListener('pointerdown', event => {
+        if (!this.layout || event.button !== 0 || this.drag) return;
+        const pointer = position(event);
+        this.drag = { id: event.pointerId, x: pointer.x, offset: this.offset };
+        canvas.setPointerCapture(event.pointerId);
+        this.hover = pointer;
+        this.draw();
+      });
+      canvas.addEventListener('pointermove', event => {
+        if (!this.layout) return;
+        const pointer = position(event);
+        if (this.drag) {
+          if (event.pointerId !== this.drag.id) return;
+          const moved = Math.round((pointer.x - this.drag.x) / this.layout.step);
+          this.offset = clamp(this.drag.offset + moved, 0, this.maxOffset());
+        }
+        this.hover = pointer;
+        this.draw();
+      });
+      const release = event => {
+        if (!this.drag || event.pointerId !== this.drag.id) return;
+        this.drag = null;
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+        if (event.type === 'pointercancel') this.hover = null;
+        this.draw();
+      };
+      canvas.addEventListener('pointerup', release);
+      canvas.addEventListener('pointercancel', release);
+      canvas.addEventListener('lostpointercapture', release);
+      canvas.addEventListener('pointerleave', () => {
+        if (this.drag) return;
+        this.hover = null;
+        this.draw();
+      });
+      canvas.addEventListener('wheel', event => {
+        if (!this.layout || this.drag || !event.deltaY || event.ctrlKey) return;
+        event.preventDefault();
+        const { left, step, length } = this.layout;
+        this.hover = position(event);
+        const fraction = clamp((this.hover.x - left) / (step * length), 0, 1);
+        const span = Math.round(length * (event.deltaY < 0 ? 0.83 : 1.2));
+        this.span = clamp(span, Math.min(12, this.bars.length), this.bars.length);
+        // 鼠标指向的 K 线在缩放前后尽量留在原位。
+        this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
+        this.draw();
+      }, { passive: false });
+      canvas.addEventListener('dblclick', () => this.reset());
+    }
+
+    draw() {
+      const { ctx, width, height } = this;
+      this.layout = null;
+      ctx.clearRect(0, 0, width, height);
+      if (width < 100 || height < 80) return;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+      ctx.font = '11px ' + FONT;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      if (!this.bars.length) {
+        ctx.fillStyle = MUTED;
+        ctx.fillText('等待行情数据', width / 2, height / 2);
+        return;
+      }
+
+      const right = width - (width < 480 ? 63 : 72);
+      const bottom = height - 28;
+      const left = 8;
+      const end = this.bars.length - this.offset;
+      const bars = this.bars.slice(Math.max(0, end - this.span), end);
+      const length = bars.length;
+      const step = (right - left - Math.min(26, right * 0.05)) / length;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const b of bars) {
+        min = Math.min(min, b.l);
+        max = Math.max(max, b.h);
+        if (!this.showBands) continue;
+        if (Number.isFinite(b.lower)) min = Math.min(min, b.lower);
+        if (Number.isFinite(b.upper)) max = Math.max(max, b.upper);
+      }
+      const pad = Math.max((max - min) * 0.06, 0.05);
+      min -= pad;
+      max += pad;
+      const x = i => left + (i + 0.5) * step;
+      const top = height >= 180 && right >= 190 ? 24 : 0;
+      const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
+      const first = end - length;
+      const zones = this.zones.filter(z => z.index >= first && z.index - 5 < end);
+      this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones };
+      this.drawAxes(bars);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, right - left, bottom - top);
+      ctx.clip();
+      if (this.showBands) this.drawChannel(bars);
+      this.drawZones();
+      const body = clamp(step * 0.68, 1, 20);
+      ctx.lineWidth = Math.min(1.3, body);
+      bars.forEach((bar, i) => {
+        const cx = x(i);
+        ctx.fillStyle = ctx.strokeStyle = color(bar);
+        segment(ctx, cx, y(bar.h), cx, y(bar.l));
+        ctx.fillRect(cx - body / 2, y(Math.max(bar.o, bar.c)), body, Math.max(1, Math.abs(y(bar.c) - y(bar.o))));
+      });
+      this.drawAlerts(bars);
+      ctx.restore();
+      if (top) this.drawLegend();
+      if (!this.offset) {
+        const latest = bars[length - 1];
+        const py = y(latest.c);
+        ctx.strokeStyle = color(latest);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        segment(ctx, 0, py, right, py);
+        ctx.setLineDash([]);
+        badge(ctx, right + 1, py - 10, width - right - 3, 20, color(latest), 8);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText(price(latest.c), (width + right) / 2, py);
+      }
+      if (this.hover) this.drawCrosshair(bars);
+    }
+
+    drawAxes(bars) {
+      const { width, ctx } = this;
+      const { right, top, bottom, step, min, max, x, y } = this.layout;
+      const tick = axisStep(max - min, bottom);
+      ctx.strokeStyle = '#DFE5E9';
+      ctx.fillStyle = MUTED;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 4]);
+      ctx.textAlign = 'right';
+      for (let p = Math.ceil(min / tick) * tick; p < max; p += tick) {
+        const py = y(p);
+        segment(ctx, 0, py, right, py);
+        if (this.offset || Math.abs(py - y(bars[bars.length - 1].c)) > 18) {
+          ctx.fillText(price(p), width - 9, py);
+        }
+      }
+      ctx.textAlign = 'center';
+      const spacing = Math.max(1, Math.ceil((width < 480 ? 66 : 92) / step));
+      const every = [1, 2, 3, 6, 12, 24, 36, 48, 72, 144].find(n => n >= spacing) || spacing;
+      let last = -Infinity;
+      bars.forEach((bar, i) => {
+        const px = x(i);
+        if (px < 23 || px > right - 20 || px - last < 52 || Math.floor(bar.t / 300) % every) return;
+        const time = clock(bar.t);
+        segment(ctx, px, top, px, bottom);
+        ctx.fillText(time.endsWith('00:00') ? time.slice(0, 5) : time.slice(6), px, bottom + 15);
+        last = px;
+      });
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#E8ECEF';
+      segment(ctx, 0, bottom, right, bottom);
+      segment(ctx, right, top, right, bottom);
+    }
+
+    drawLegend() {
+      const { ctx } = this;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.font = '500 12px ' + FONT;
+      for (const [i, style] of [LONG, SHORT].entries()) {
+        const x = 9 + i * 65;
+        badge(ctx, x, 7, 11, 11, style.fill, 2);
+        ctx.fillStyle = style.edge;
+        ctx.fillText((i ? '↓ ' : '↑ ') + style.label, x + 15, 13);
+      }
+      if (this.layout.right >= 225) {
+        ctx.fillStyle = PENDING;
+        ctx.fillText('△ 待确认', 141, 13);
+      }
+      ctx.restore();
+    }
+
+    drawZones() {
+      const { ctx } = this;
+      const { x, y, first, step, zones } = this.layout;
+      ctx.save();
+      for (const z of zones) {
+        const long = z.side === 1;
+        const style = long ? LONG : SHORT;
+        const left = x(z.index - first - 5) - step / 2;
+        const right = left + 5 * step;
+        const top = y(z.high), bottom = y(z.low);
+        ctx.fillStyle = style.fill;
+        ctx.fillRect(left, top, right - left, bottom - top);
+        ctx.strokeStyle = style.edge;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = .55;
+        ctx.strokeRect(left, top, right - left, bottom - top);
+        ctx.globalAlpha = 1;
+        const edge = long ? top : bottom;
+        segment(ctx, left, edge, right, edge);
+        // 箭头放在右下角或右上角，避开突破柱的实体。
+        const tip = (long ? bottom : top) + z.side * 2;
+        const size = clamp(step * .5, 3, 5);
+        ctx.lineWidth = 2;
+        ctx.lineJoin = ctx.lineCap = 'round';
+        segment(ctx, right, tip, right, tip + z.side * size * 2);
+        ctx.beginPath();
+        ctx.moveTo(right - size, tip + z.side * size);
+        ctx.lineTo(right, tip);
+        ctx.lineTo(right + size, tip + z.side * size);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawChannel(bars) {
+      const { ctx } = this;
+      const { x, y } = this.layout;
+      let first = 0;
+      while (first < bars.length) {
+        const valid = b => Number.isFinite(b.upper) && Number.isFinite(b.lower);
+        if (!valid(bars[first])) { first++; continue; }
+        let end = first + 1;
+        while (end < bars.length && valid(bars[end])) end++;
+        ctx.beginPath();
+        ctx.moveTo(x(first), y(bars[first].upper));
+        for (let i = first + 1; i < end; i++) ctx.lineTo(x(i), y(bars[i].upper));
+        for (let i = end - 1; i >= first; i--) ctx.lineTo(x(i), y(bars[i].lower));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(227, 179, 68, 0.075)';
+        ctx.fill();
+        first = end;
+      }
+      ctx.lineWidth = 1.2;
+      for (const key of ['upper', 'lower', 'mid']) {
+        ctx.strokeStyle = key === 'mid' ? '#C5A14F' : '#D8B66F';
+        ctx.setLineDash(key === 'mid' ? [5, 5] : []);
+        ctx.beginPath();
+        let active = false;
+        bars.forEach((bar, i) => {
+          if (!Number.isFinite(bar[key])) { active = false; return; }
+          if (active) ctx.lineTo(x(i), y(bar[key]));
+          else ctx.moveTo(x(i), y(bar[key]));
+          active = true;
+        });
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    drawAlerts(bars) {
+      const { ctx } = this;
+      const { x, y } = this.layout;
+      const byTime = new Map();
+      for (const a of this.alerts) {
+        if (a.state && a.state !== 'pending') continue;
+        if ((a.kind !== '30m' && a.kind !== 'focus') || Math.abs(a.side) !== 1) continue;
+        const time = Math.floor(a.t / 300) * 300;
+        if (a.kind === 'focus' || !byTime.has(time)) byTime.set(time, a);
+      }
+      let last = Infinity;
+      for (let i = bars.length - 1; i >= 0; i--) {
+        const a = byTime.get(bars[i].t);
+        const px = x(i);
+        if (!a || last - px < 15) continue;
+        const up = a.side > 0;
+        const tip = y(up ? bars[i].l : bars[i].h) + (up ? 4 : -4);
+        const base = tip + (up ? 8 : -8);
+        ctx.beginPath();
+        ctx.moveTo(px, tip);
+        ctx.lineTo(px - 5, base);
+        ctx.lineTo(px + 5, base);
+        ctx.closePath();
+        ctx.fillStyle = PENDING;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.3;
+        ctx.fill();
+        ctx.stroke();
+        last = px;
+      }
+    }
+
+    drawCrosshair(bars) {
+      const { ctx, hover, width } = this;
+      const { left, right, top, bottom, length, step, min, max, x, y, first, zones } = this.layout;
+      if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
+      const index = clamp(Math.floor((hover.x - left) / step), 0, length - 1);
+      const b = bars[index];
+      const px = x(index);
+      const value = max - (hover.y - top - 14) / (bottom - top - 28) * (max - min);
+      ctx.strokeStyle = '#74838F';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      segment(ctx, px, top, px, bottom);
+      segment(ctx, 0, hover.y, right, hover.y);
+      ctx.setLineDash([]);
+      const py = clamp(hover.y, 10, bottom - 10);
+      badge(ctx, right, py - 10, width - right - 1, 20, ink);
+      const tx = clamp(px, 44, Math.max(44, right - 44));
+      badge(ctx, tx - 44, bottom + 2, 88, 23, ink);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.fillText(price(value), (right + width) / 2, py);
+      ctx.fillText(clock(b.t), tx, bottom + 14);
+      if (bottom - top < 115 || right < 138) return;
+      const bx = px < right / 2 ? right - 135 : 7;
+      const zone = zones.findLast(z => index + first >= z.index - 5 && index + first < z.index &&
+        hover.y >= y(z.high) && hover.y <= y(z.low));
+      const rows = zone ? [
+        [(zone.side > 0 ? LONG : SHORT).label + '确认', clock(zone.time).slice(6)],
+        ['参考入场', (zone.side > 0 ? zone.high : zone.low).toFixed(3)],
+        ['参考止损', (zone.side > 0 ? zone.low : zone.high).toFixed(3)]
+      ] : [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
+      badge(ctx, bx, top + 6, 128, 13 + rows.length * 22, 'rgba(30, 44, 56, 0.94)', 7);
+      ctx.font = '12px ' + FONT;
+      for (const [i, [title, detail]] of rows.entries()) {
+        ctx.fillStyle = '#C6D1DA';
+        ctx.textAlign = 'left';
+        ctx.fillText(title, bx + 9, top + 23 + i * 22);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'right';
+        ctx.fillText(detail, bx + 119, top + 23 + i * 22);
+      }
+    }
+  };
+})();

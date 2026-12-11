@@ -1,0 +1,349 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+
+
+ gold:'M3 17l2-5h6l2 5H3Zm10 0 2-5h5l2 5h-9ZM7 10l2-5h6l2 5H7Z',
+ help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 5 2.3c-1.4 1.1-2 1.1-2 2.7M12 17h.01',
+ tune:'M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2M11 6a2 2 0 1 1 4 0 2 2 0 0 1-4 0ZM6 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0Zm8 6a2 2 0 1 1 4 0 2 2 0 0 1-4 0Z',
+ radar:'M20 6a10 10 0 1 1-5-3.5M17 10a5.4 5.4 0 1 1-4-3.3M12 12l8-9M11 12a1 1 0 1 1 2 0 1 1 0 1 1-2 0Z',
+ sound:'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8m3-11q6 7 0 14',
+ layers:'m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
+ down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',
+ reset:'M4 9a8.5 8.5 0 1 1-.1 6M4 3v6h6',
+ bell:'M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3V9Zm4 11q2 2 4 0',
+ rise:'M5 19 19 5M6 5h13v13',fall:'M5 5l14 14M6 19h13V6'
+};
+function icon(name,size=17){
+ return '<svg aria-hidden="true" viewBox="0 0 24 24" width="'+size+'" height="'+size+'" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
+}
+document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i,el.classList.contains('icon')||el.dataset.i==='gold'?20:16));
+const chart=new GoldChart($('chart'));
+const kinds={focus:'收盘前 1 分钟','30m':'30 分钟内','1h':'提前 1 小时','2h':'提前 2 小时'};
+const states={pending:'待确认',hit:'已命中',miss:'未命中',unknown:'数据不足'};
+const statusText={open:'实时',warming:'预热中',stale:'报价延迟',waiting:'等待接入',closed:'休市',replay:'历史回放'};
+const cfg={sound:false,desktop:false,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}catch{}
+cfg.feed='public';
+function save(){localStorage.setItem('gold-prefs',JSON.stringify(cfg))}
+let tab='live',mode=cfg.feed,view=null,at=1796738040,count=72,pageIndex=0,playing=false;
+let audioCtx,toastTimer,timer,seq=0,pending=false,received=0,online=true;
+const opened=Date.now()/1000;
+const minute=60;
+const fmt=(v,len=3)=>Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:len,maximumFractionDigits:len}):'—';
+const pad=n=>String(n).padStart(2,'0');
+const stamp=t=>new Date((t+28800)*1000).toISOString().replace('T',' ');
+const hm=t=>stamp(t).slice(11,16);
+const dateTime=t=>stamp(t).slice(5,19);
+const direction=ev=>ev.side>0?'向上突破':ev.side<0?'向下突破':'任一方向';
+const windowLabel=ev=>ev.kind==='focus'?hm(ev.end)+' 收盘':hm(ev.start)+' – '+hm(ev.end);
+function toast(message){
+ $('toast').textContent=message;$('toast').hidden=false;
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000);
+}
+function showDialog(title,body){
+ $('dialogTitle').textContent=title;$('dialogContent').innerHTML=body;
+ if(!$('modal').open)$('modal').showModal();
+}
+$('dismiss').onclick=()=>$('modal').close();
+$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()};
+const pair=(a,b)=>'<div class="pair"><span>'+a+'</span><b>'+b+'</b></div>';
+function inspect(a){
+ const history=a.backfill?'启动时按已收盘价格推演':mode==='replay'?'历史回放':'本页监测记录';
+ const text=a.kind==='focus'?'收盘前约 60 秒，价格已突破前五根高低点，幅度超过平均波幅的四分之一。收盘仍满足同向条件才记为命中。':
+ a.kind==='30m'?'最近 5 根曾触及通道边缘，价格模型估计有反转机会。后续 6 根线中出现同方向的收盘突破才算命中。突破参考价随 K 线滚动。':
+ '从提醒时刻起等待'+(a.kind==='1h'?'一':'两')+'小时，随后 60 分钟里出现任一方向的收盘信号即为命中。';
+ showDialog(kinds[a.kind],'<p>'+history+' · '+view.source+'</p>'+pair('提醒时间',dateTime(a.t))+pair('观察方向',direction(a))+(a.level?pair('提醒时的突破位',fmt(a.level)):'')+
+ pair('目标时间',windowLabel(a))+pair('结果',states[a.state])+(a.resolved?pair('结果时间',dateTime(a.resolved)):'')+'<p>'+text+'</p>');
+}
+function toggle(key,label,desc){
+ return '<label class="opt"><span><b>'+label+'</b>'+(desc?'<small>'+desc+'</small>':'')+'</span><input data-opt="'+key+'" type="checkbox" role="switch" aria-label="'+label+'" '+(cfg[key]?'checked':'')+'></label>';
+}
+function bind(root){
+ root.querySelectorAll('[data-opt]').forEach(el=>el.onchange=async()=>{
+    const k=el.dataset.opt;
+    if(k==='desktop'&&el.checked){
+        if(!('Notification' in window)||await Notification.requestPermission()!=='granted'){
+            toast('浏览器尚未允许桌面通知');el.checked=false;
+        }
+    }
+    if(k==='sound'&&el.checked)await chime();
+    cfg[k]=el.checked;save();quick();
+ });
+}
+function quick(){
+ $('quick').innerHTML=toggle('focus','收盘前 1 分钟','接近收盘，检查突破是否成立')+toggle('30m','30 分钟内','留意同方向的突破机会')+toggle('1h','提前 1 小时','提醒准备看盘')+toggle('2h','提前 2 小时','提前安排时间');
+ bind($('quick'));
+ $('belltext').textContent=(cfg.sound?'声音已开':'声音已关')+' · '+(cfg.desktop?'桌面通知已开':'桌面通知已关');
+}
+async function chime(){
+ try{
+    audioCtx??=new AudioContext();
+    await audioCtx.resume();
+    for(const [d,freq] of [[0,660],[.16,880]]){
+        const osc=audioCtx.createOscillator(),gain=audioCtx.createGain(),t=audioCtx.currentTime+d;
+        osc.frequency.value=freq;gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.12,t+.02);
+        gain.gain.exponentialRampToValueAtTime(.001,t+.33);osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);osc.stop(t+.35);
+    }
+ }catch{toast('请检查浏览器的声音权限')}
+}
+document.addEventListener('pointerdown',()=>{if(cfg.sound&&(!audioCtx||audioCtx.state!=='running')){
+ audioCtx??=new AudioContext();audioCtx.resume();
+}},{passive:true});
+$('testing').onclick=()=>{chime();toast('试听黄金预警提示音')};
+$('prefs').onclick=$('more').onclick=()=>{
+ showDialog('预警设置',toggle('sound','提示音','点击试听可确认浏览器能否播放')+
+ toggle('desktop','浏览器桌面通知','需允许该网站发送通知')+
+ '<p>设置只在当前浏览器生效。需要打开本页并允许通知。历史回放里的信号不会触发实时提醒。</p><button id="sample" class="wide">测试浏览器提醒</button>');
+ bind($('dialogContent'));
+ $('sample').onclick=()=>{if(cfg.sound)chime();desktop('提醒测试','看板已开启，这是一条测试消息。');$('modal').close();toast('浏览器测试已触发')};
+};
+$('modal').addEventListener('close',()=>$('dialogContent').replaceChildren());
+function desktop(title,body){
+ if(cfg.desktop&&'Notification' in window&&Notification.permission==='granted'){
+    try{new Notification(title,{body})}catch{toast('当前浏览器不支持桌面通知')}
+ }
+}
+function notify(s){
+ if(s.status!=='open'||!online)return;
+ for(const a of s.alerts){
+    if(a.backfill||!cfg[a.kind]||a.state!=='pending'||!a.observed||a.observed<opened-2||s.now-a.t>25)continue;
+    const key='sent-'+cfg.feed+'-'+a.kind+'-'+a.side;
+    if(Number(localStorage.getItem(key)||0)>=a.t)continue;
+    localStorage.setItem(key,String(a.t));
+    const body=(mode==='replay'?'实时行情 · ':'')+direction(a)+' · '+windowLabel(a)+'（北京）';
+    if(cfg.sound)chime();
+    desktop('黄金预警 · '+kinds[a.kind],body);
+    toast(kinds[a.kind]+' · '+body);
+ }
+}
+$('feed').onclick=()=>{
+ showDialog('行情来源','<b>Biquote · ScoreCM</b><p>实时图表使用公开买卖报价的中间价。价格可能有延迟，也可能与交易平台不同。仅供模拟研究。</p><p>历史回放来自另一组历史行情，按北京时间显示。</p><a href="https://biquote.io/" target="_blank" rel="noopener noreferrer">查看行情来源</a>');
+};
+$('rules').onclick=$('info').onclick=()=>{
+ showDialog('看懂黄金预警','<b>看方向，也看时间</b><p>先看 30 分钟内的方向提示，再看收盘确认。1、2 小时提醒只预测届时是否值得看盘。时间均按北京时间显示。</p>'+
+ '<b>通道和信号</b><p>56 根加权均价上下各 2.5 倍平均真实波幅。若前 5 根曾碰下轨，本根收盘站上前 5 根最高价，记为上破。下破反向。相同方向确认后跳过 5 根。</p>'+
+ '<b>30 分钟提醒</b><p>用历史黄金走势训练的价格模型，每 5 分钟评分一次。同向至少间隔 30 分钟。为适配单一行情源，此版采用价格模型，命中表现以当前版本记录为准。</p>'+
+ '<b>如何核验</b><p>预警记录只统计已到期或已命中的监测记录。标为“回算”的记录来自页面打开前的行情，不计入实时成绩。历史回放使用 Exness 报价。信号命中仅表示突破条件成立，盈亏另计。</p>'+
+ '<b>数据状态</b><p>报价超过 10 秒、网络断开或 K 线未预热时暂停提醒。收盘前提醒需有该时点前 5 秒内的报价。休市后等待下一次更新。</p>'+
+ '<button class="wide" id="reference">查看本版 历史表现</button>');
+ $('reference').onclick=showReference;
+};
+async function showReference(){
+ try{
+    const stats=await GoldCloud.stats();
+    const cells=Object.entries(kinds).map(([k,name])=>{
+       const t=stats[k];
+       return pair(name,t.hit+' / '+t.total+' · '+(t.hit*100/t.total).toFixed(1)+'%');
+    }).join('');
+    showDialog('本版历史表现','<p>Exness 黄金报价 · 2026/09/16 至 12/08<br>60 个交易日，以下为命中次数 / 提醒次数。</p>'+cells+
+       '<p>收盘前提醒看收盘时信号是否保留。30 分钟内看是否出现同向信号。1、2 小时提醒只看目标时段内是否出现任一方向信号。</p>'+
+       '<p>97.3% 反映信号保留率，覆盖了当期 402 个信号中的 178 个。历史报价与实时行情源可能不同，未测算交易收益。</p>');
+ }catch{toast('历史结果暂时无法读取')}
+}
+function renderRows(){
+ if(!view)return;
+ const full=tab==='log', arr=view.alerts.filter(a=>(!$('filterKind').value||a.kind===$('filterKind').value)&&(!$('filterState').value||a.state===$('filterState').value));
+ const len=full?14:5;
+ const pages=Math.max(1,Math.ceil(arr.length/len));pageIndex=Math.min(pageIndex,pages-1);
+ const list=arr.slice(pageIndex*len,(pageIndex+1)*len);
+ $('empty').hidden=!!list.length;
+ $('tbody').innerHTML=list.map(a=>'<tr tabindex="0"><td>'+dateTime(a.t).slice(0,11)+(a.backfill?'<span class="tag">回算</span>':'')+'</td><td>'+kinds[a.kind]+'</td><td><span class="dir '+(a.side>0?'up':a.side<0?'down':'')+'">'+(a.side?icon(a.side>0?'rise':'fall',15):'')+direction(a)+'</span></td><td>'+fmt(a.level)+'</td><td>'+windowLabel(a)+'</td><td><span class="result '+a.state+'">'+states[a.state]+'</span></td><td>'+icon('right',15)+'</td></tr>').join('');
+ Array.from($('tbody').rows).forEach((row,i)=>{row.onclick=()=>inspect(list[i]);row.onkeydown=e=>{if(e.key==='Enter')inspect(list[i])}});
+ $('page').textContent=arr.length+' 条 · '+(pageIndex+1)+' / '+pages;
+ $('prev').disabled=pageIndex===0;$('next').disabled=pageIndex+1===pages;
+ $('pager').hidden=!full||pages===1;
+ $('statcards').innerHTML=Object.entries(kinds).map(([k,name])=>{
+    const q=view.stats[k];
+    return '<div class="metric card"><span>'+name+' · 命中率</span><b>'+(q.total?(q.hit*100/q.total).toFixed(1)+'%':'—')+'</b><span>命中 '+q.hit+' / 已核验 '+q.total+'</span></div>';
+ }).join('');
+ $('lognote').textContent=mode==='replay'?'历史回放 · 统计到 '+dateTime(view.now):view.source+' · 只统计此页面打开期间的已核验提醒';
+}
+const signalGuide=[
+ ['等待突破','暂时没有方向预警，等价格接近通道边缘。'],
+ ['靠近上轨','金价高于上轨，留意回落。做空还未确认。'],
+ ['靠近下轨','金价低于下轨，留意反弹。做多还未确认。'],
+ ['准备看盘','提前 1 或 2 小时提醒，方向未定。'],
+ ['向上突破观察','留意做多。收盘确认上破后，图上会出现红色 ↑ 色块。'],
+ ['向下突破观察','留意做空。收盘确认下破后，图上会出现绿色 ↓ 色块。'],
+ ['最近确认','显示上一次突破的时间和方向，只供回看。']
+];
+$('signalHelp').onclick=()=>{
+ const current=$('mainState').dataset.guide;
+ const latest=view?.bars.at(-1),last=view?.signals?.at(-1);
+ let details='';
+ if((view?.status==='open'||view?.status==='replay')&&Number.isFinite(view.price)&&latest?.upper>latest?.lower){
+    const loc=(view.price-latest.lower)/(latest.upper-latest.lower);
+    const label=loc<0?'低于下轨':loc>1?'高于上轨':'通道内 '+Math.round(100*loc)+'%';
+    const left=Math.min(100,Math.max(0,loc*100));
+    details='<div class="labels"><span>下轨</span><span>'+label+'</span><span>上轨</span></div>'+
+      '<div class="track"><div id="pointer" style="left:'+left+'%"></div></div>';
+ }
+ if(last)details+=pair('最近确认',dateTime(last[0]).slice(0,11)+(last[1]===1?' · 上破':' · 下破'));
+ const rows=signalGuide.map(([title,desc])=>'<div'+(title===current?' class="isCurrent"':'')+'><dt>'+title+'</dt><dd>'+desc+'</dd></div>').join('');
+ showDialog('预警状态说明','<div class="signalGuide">'+details+'<dl>'+rows+'</dl>'+
+   '<h3>怎样才算确认？</h3><p>看前 5 根已收盘的 5 分钟 K 线。<br>上破　曾碰下轨，本根收盘高于前 5 根最高价。<br>下破　曾碰上轨，本根收盘低于前 5 根最低价。<br>同方向确认后跳过 5 根。</p>'+
+   '<h3>预警记录</h3><p>金色三角表示方向待确认。观察期内满足预警条件记为「已命中」，到期未满足记为「未命中」。行情缺失时可能显示「数据不足」。命中不代表交易盈利。</p>'+
+   '<h3>行情状态</h3><p>「实时」按最新报价监测，「历史回放」只展示过去的行情。「正在连接」「等待接入」表示还没有报价，「预热中」表示正在补齐 K 线。休市、报价延迟或连接中断时，页面暂停更新信号。</p></div>');
+};
+function renderSignal(s){
+ const latest=s.bars[s.bars.length-1], live=s.status==='open'||s.status==='replay';
+ const active=live?s.alerts.filter(x=>x.state==='pending'&&s.now<x.end+1):[];
+ const recent=active.find(a=>a.kind==='focus'||a.kind==='30m');
+ let title='先不下单',text='暂无明确方向，等下一条提醒。',guide='等待突破';
+ if(!live){
+    const status=online?s.status:'offline';
+    title=status==='offline'?'连接中断':statusText[status];
+    guide=title;
+    text=({
+       closed:'开市后自动恢复提醒。',
+       waiting:'请检查行情源是否已连接。',
+       warming:'正在补齐行情，稍等片刻。',
+       stale:'报价已过期，请等行情恢复。',
+       offline:'行情暂不可用，请检查网络。'
+    })[status]||'请等行情恢复。';
+ }else if(recent){
+    const up=recent.side>0,side=up?'做多':'做空';
+    guide=direction(recent)+'观察';
+    if(recent.kind==='focus'){
+       title='等收盘';
+       text=Number.isFinite(recent.level)
+          ?side+'待确认，看收盘价是否'+(up?'高于':'低于')+' '+fmt(recent.level)+'。'
+          :side+'还未确认，先不下单。';
+    }else{
+       title='准备看盘';
+       text='留意'+side+'机会，先不下单。';
+    }
+ }else if(Number.isFinite(latest?.upper)&&s.price>latest.upper){
+    guide='靠近上轨';text='已触及上轨，做空还未确认。';
+ }else if(Number.isFinite(latest?.lower)&&s.price<latest.lower){
+    guide='靠近下轨';text='已触及下轨，做多还未确认。';
+ }else if(active.length){
+    title=guide='准备看盘';text='到下方时段再看，方向还未确定。';
+ }
+ $('mainState').textContent=title;
+ $('mainState').dataset.guide=guide;
+ $('explain').textContent=text;
+ const list=$('active');
+ list.hidden=!active.length;
+ list.innerHTML=active.slice(0,3).map(a=>'<button><span>'+kinds[a.kind]+'</span><b>'+windowLabel(a)+'</b></button>').join('');
+ Array.from(list.children).forEach((b,i)=>{b.onclick=()=>inspect(active[i])});
+}
+function drawChart(){
+ if(view)chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals});
+ $('bands').setAttribute('aria-pressed',String(cfg.bands));
+}
+function draw(s){
+ const replay=mode==='replay';
+ $('source').textContent=replay?'历史回放':s.source;
+ document.querySelector('.dot').className='dot '+s.status;
+ $('price').textContent=fmt(s.price);
+ $('symbol').textContent=s.symbol;
+ $('status').className='pill '+s.status;$('status').textContent=statusText[s.status];
+ const bars=s.bars, last=bars[bars.length-1];
+ $('blank').hidden=bars.length>0;
+ $('blank').textContent='正在获取最新行情…';
+ const ref=last&&bars.find(b=>b.t===last.t-3600)?.c;
+ const delta=s.price-ref;
+ $('delta').textContent=ref?(delta>=0?'+':'')+delta.toFixed(2)+'  ('+(delta>=0?'+':'')+(delta/ref*100).toFixed(2)+'%) · 近 1 小时':'';
+ $('delta').className=ref?(delta>=0?'up':'down'):'';
+ $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?'卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
+ $('stamp').textContent=s.time?'北京 '+dateTime(s.time):'';
+ for(const k of ['upper','mid','lower'])$(k).textContent=fmt(last?.[k],2);
+ let problem=s.error||'';
+ if(s.status==='stale')problem='报价过期，已暂停新提醒，等待行情恢复。';
+ if(s.status==='waiting'&&!problem)problem='正在连接黄金行情。也可以打开历史回放查看已记录信号。';
+ if(s.status==='warming')problem='正在补齐连续 K 线，预热完成后自动恢复。';
+ $('warning').textContent=problem;$('warning').hidden=!problem;
+ $('foot').textContent=s.source+' · '+(replay?'按历史时间逐步呈现':'页面打开时监测 · 仅供模拟研究');
+ if(replay){
+    const opts=Object.entries(s.days);
+    if(!$('day').options.length)$('day').innerHTML=opts.reverse().map(([k])=>'<option>'+k+'</option>').join('');
+    const day=Object.keys(s.days).find(k=>s.days[k][0]<=s.now&&s.now<=s.days[k][1]);
+    if(day)$('day').value=day;
+    $('scrub').min=s.days[$('day').value][0];$('scrub').max=s.days[$('day').value][1];$('scrub').value=s.now;
+    $('replayclock').textContent='北京 '+dateTime(s.now).slice(0,11);
+    $('step').disabled=$('jump').disabled=!s.next;
+    if(!s.next)pause();
+ }
+ drawChart();renderSignal(s);renderRows();clock();notify(s);
+}
+function clock(){
+ if(!view)return;
+ const n=view.now+(mode==='replay'?0:Math.floor((Date.now()-received)/1000));
+ if(mode!=='replay'&&view.status==='open'&&n-view.time>10){
+    view.status='stale';draw(view);return;
+ }
+ const wait=300-((view.status==='open'?Math.max(n,view.time):n)%300);
+ $('countdown').textContent=['open','replay'].includes(view.status)?'收盘 '+pad(Math.floor(wait/60))+':'+pad(wait%60):'已暂停';
+}
+function pause(){playing=false;clearTimeout(timer);$('play').textContent='播放'}
+async function refresh(force=false,jump=false){
+ if(pending&&!force)return;
+ const n=++seq; pending=true;
+ try{
+    const s=await GoldCloud.state(mode,at,jump);
+    if(n!==seq)return;
+    online=true;received=Date.now();view=s;
+    if(mode==='replay')at=s.now;
+    draw(s);
+    if(playing&&s.next){
+        clearTimeout(timer);
+        timer=setTimeout(()=>{at=s.next;refresh(true)},1250);
+    }
+ }catch(err){
+    if(n!==seq)return;
+    console.error(err);online=false;pause();
+    if(view)view.status='stale';
+    renderSignal(view||{status:'stale',bars:[],alerts:[]});
+    if(!view)$('blank').textContent='正在重试，可先查看历史回放';
+    $('status').textContent='连接中断';$('status').className='pill stale';
+    $('warning').hidden=false;$('warning').textContent='行情加载失败，正在重试。可先查看历史回放。';
+ }finally{if(n===seq)pending=false}
+}
+function switchPage(next){
+ if(next!=='log'){
+    const feed=next==='replay'?'replay':cfg.feed;
+    if(feed!==mode){view=null;mode=feed;chart.setData([],[],count);$('tbody').innerHTML='';$('price').textContent='—';$('status').textContent='加载中'}
+    $('filterKind').value='';$('filterState').value='';
+ }
+ tab=next;pause();pageIndex=0;
+ for(const name of ['live','log','replay'])$(name).classList.toggle('active',name===tab);
+ $('logTitle').hidden=$('statcards').hidden=tab!=='log';
+ $('board').hidden=$('all').hidden=tab==='log';
+ $('player').hidden=tab!=='replay';
+ $('tableTitle').textContent=tab==='log'?'记录明细':'最近预警';
+ $('referenceLink').hidden=tab!=='log';
+ refresh(true);window.scrollTo({top:0});
+}
+for(const name of ['live','log','replay'])$(name).onclick=()=>switchPage(name);
+$('all').onclick=()=>switchPage('log');$('back').onclick=()=>switchPage(mode==='replay'?'replay':'live');
+$('play').onclick=()=>{
+ if(!view)return;
+ if(playing)return pause();
+ playing=true;$('play').textContent='暂停';
+ at=view.next||view.first;refresh(true);
+};
+$('step').onclick=()=>{pause();if(view?.next){at=view.next;refresh(true)}};
+$('jump').onclick=()=>{pause();refresh(true,true)};
+$('day').onchange=()=>{pause();at=view.days[$('day').value][0];chart.reset();refresh(true)};
+$('scrub').onchange=()=>{pause();at=Number($('scrub').value);chart.reset();refresh(true)};
+$('scrub').oninput=()=>{pause();$('replayclock').textContent='北京 '+dateTime(Number($('scrub').value)).slice(0,11)};
+$('bands').onclick=()=>{cfg.bands=!cfg.bands;save();drawChart()};
+$('reset').onclick=()=>chart.reset();
+document.querySelectorAll('[data-len]').forEach(b=>b.onclick=()=>{
+ count=Number(b.dataset.len);document.querySelectorAll('[data-len]').forEach(btn=>btn.classList.toggle('active',btn===b));drawChart()
+});
+$('filterKind').onchange=$('filterState').onchange=()=>{pageIndex=0;renderRows()};
+$('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageIndex++;renderRows()};
+async function background(){
+ if(mode!=='replay'){refresh();return}
+ if(!cfg.desktop&&!cfg.sound)return;
+ try{
+   const s=await GoldCloud.state('public');
+   if(mode==='replay')notify(s);
+ }catch{}
+}
+$('referenceLink').onclick=showReference;
+quick();refresh();setInterval(background,2500);setInterval(clock,1000);

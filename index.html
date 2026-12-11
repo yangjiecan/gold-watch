@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f6f7">
+<title>黄金哨兵 · 现货黄金预警</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><div class="logo"><i></i><i></i><i></i></div>黄金哨兵</div>
+  <nav aria-label="主要功能">
+    <button id="live" class="active">实时看板</button>
+    <button id="replay">历史回放</button>
+    <button id="log">预警记录</button>
+  </nav>
+  <div class="actions">
+    <button id="feed" class="simple"><span class="dot"></span><span id="source">行情源</span><span data-i="down"></span></button>
+    <button class="icon" id="info" aria-label="使用说明" title="使用说明" data-i="help"></button>
+    <button class="icon" id="prefs" aria-label="预警设置" title="预警设置" data-i="tune"></button>
+  </div>
+</div></header>
+<main class="wrap">
+<div id="warning" hidden role="status"></div>
+<section id="player" hidden class="card">
+  <div class="playrow"><b>历史回放</b><select id="day" aria-label="选择交易日"></select><span id="replayclock"></span>
+  <div class="grow"></div><button id="play" class="primary">播放</button><button class="outline" id="step">下一步</button><button class="outline" id="jump">下条预警</button><button class="simple" id="return">回到实时</button></div>
+  <input type="range" id="scrub" aria-label="回放时间" step="60">
+</section>
+<div id="board" class="dashboard">
+<section class="card chartCard">
+ <div class="chartHead">
+  <div class="asset"><span class="goldcoin" data-i="gold"></span><h1>现货黄金</h1><span id="symbol">XAUUSD</span><span id="status" class="pill">连接中</span></div>
+  <div class="quote"><strong id="price">—</strong><span id="delta">等待报价</span></div>
+  <div class="metadata"><span id="quotedetail">美元 / 盎司</span><span id="stamp"></span></div>
+ </div>
+ <div class="tools">
+  <div class="period"><strong>5 分钟</strong><button class="toggle" id="bands" aria-pressed="true"><span data-i="layers"></span>价格通道</button></div>
+  <div class="range"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button><button id="reset" class="icon" aria-label="复位图表" title="复位图表" data-i="reset"></button></div>
+ </div>
+ <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
+ <div class="levels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="countdown"></span></div>
+</section>
+<aside class="sidebar">
+ <section id="signalCard" class="card signal">
+  <div class="row"><h2>当前预警</h2><button type="button" id="signalHelp" class="link" aria-haspopup="dialog"><span data-i="help"></span>状态说明</button></div>
+  <div id="signalText" aria-live="polite">
+   <h3 id="mainState">正在连接</h3>
+   <p id="explain">正在同步行情，请稍候。</p>
+  </div>
+  <div id="active" class="activeAlerts" hidden></div>
+ </section>
+ <section class="card tracker">
+  <div class="row"><h2>浏览器提醒</h2><button class="link" id="testing"><span data-i="sound"></span>试听</button></div>
+  <div id="quick"></div>
+  <p class="publicInfo">只在此浏览器提醒。请保持页面打开，后台运行可能延迟。</p>
+  <button id="more" class="wide"><span data-i="bell"></span><span id="belltext">管理声音和通知</span></button>
+ </section>
+</aside>
+</div>
+<div class="pageHeading" id="logTitle" hidden><div><h1>预警记录</h1><p id="lognote"></p></div><button class="outline" id="back">返回看板</button></div>
+<div id="statcards" class="miniGrid" hidden></div>
+<section class="card records">
+ <div class="row historyHead"><h2 id="tableTitle">最近预警</h2><div class="chips" id="filters">
+ <select id="filterKind" aria-label="预警类型"><option value="">全部类型</option><option value="focus">收盘前 1 分钟</option><option value="30m">30 分钟内</option><option value="1h">提前 1 小时</option><option value="2h">提前 2 小时</option></select>
+ <select id="filterState" aria-label="预警结果"><option value="">全部状态</option><option value="pending">待确认</option><option value="hit">已命中</option><option value="miss">未命中</option><option value="unknown">数据不足</option></select>
+ <button id="referenceLink" hidden class="link">历史统计</button><button id="all" class="link">查看全部<span data-i="right"></span></button></div></div>
+ <div class="tableWrap"><table><thead><tr><th>预警时间 · 北京</th><th>类型</th><th>方向</th><th>参考价</th><th>观察时间</th><th>结果</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+ <div class="empty" id="empty" hidden>当前没有符合条件的记录</div>
+ <div class="paginator" hidden id="pager"><span id="page"></span><button class="outline" id="prev">上一页</button><button class="outline" id="next">下一页</button></div>
+</section>
+<footer><span id="foot"></span><button id="rules" class="link">预警如何计算？</button></footer>
+</main>
+<dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="chart.js"></script>
+<script src="analysis.js"></script>
+<script src="app.js"></script>
+</body></html>
