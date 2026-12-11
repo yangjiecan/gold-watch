@@ -123,7 +123,7 @@ $('feed').onclick=()=>{
 };
 $('rules').onclick=$('info').onclick=()=>{
  showDialog('看懂黄金预警','<b>看方向，也看时间</b><p>先看 30 分钟内的方向提示，再看收盘确认。1、2 小时提醒只预测届时是否值得看盘。时间均按北京时间显示。</p>'+
- '<b>通道和信号</b><p>56 根加权均价上下各 2.5 倍平均真实波幅。若前 5 根曾碰下轨，本根收盘站上前 5 根最高价，记为上破。下破反向。相同方向确认后跳过 5 根。</p>'+
+ '<b>通道和信号</b><p>色块按本站 5 分钟规则绘制。通道取 56 根加权均价上下各 2.5 倍平均真实波幅。若前 5 根曾碰下轨，本根收盘站上前 5 根最高价，记为上破。下破反向。相同方向确认后跳过 5 根。</p>'+
  '<b>30 分钟提醒</b><p>用历史黄金走势训练的价格模型，每 5 分钟评分一次。同向至少间隔 30 分钟。为适配单一行情源，此版采用价格模型，命中表现以当前版本记录为准。</p>'+
  '<b>如何核验</b><p>预警记录只统计已到期或已命中的监测记录。标为“回算”的记录来自页面打开前的行情，不计入实时成绩。历史回放使用 Exness 报价。信号命中仅表示突破条件成立，盈亏另计。</p>'+
  '<b>数据状态</b><p>报价超过 10 秒、网络断开或 K 线未预热时暂停提醒。收盘前提醒需有该时点前 5 秒内的报价。休市后等待下一次更新。</p>'+
@@ -230,6 +230,27 @@ function renderSignal(s){
  list.innerHTML=active.slice(0,3).map(a=>'<button><span>'+kinds[a.kind]+'</span><b>'+windowLabel(a)+'</b></button>').join('');
  Array.from(list.children).forEach((b,i)=>{b.onclick=()=>inspect(active[i])});
 }
+chart.onViewport=viewport=>{
+ const box=$('chartWindow');
+ box.hidden=!viewport;
+ const last=viewport?.last;
+ for(const k of ['upper','mid','lower']){
+    const value=fmt(last?.[k],2);
+    if($(k).textContent!==value)$(k).textContent=value;
+ }
+ $('countdown').hidden=!!viewport?.historical;
+ if(!viewport)return;
+ const left=dateTime(viewport.start).slice(0,11);
+ const right=dateTime(viewport.end).slice(0,11);
+ const range=left+'–'+(left.slice(0,5)===right.slice(0,5)?hm(viewport.end):right);
+ const text=(viewport.historical?'查看历史':'图中 K 线')+' · 北京 '+range+
+   (viewport.historical&&viewport.period===300?' · 下方轨值取图中最后一根':'');
+ if($('visibleTime').textContent!==text)$('visibleTime').textContent=text;
+ box.classList.toggle('panned',viewport.historical);
+ $('followQuote').hidden=!viewport.historical;
+ $('followQuote').textContent=mode==='replay'?'回到回放时刻':'回到最新';
+};
+$('followQuote').onclick=()=>chart.followLatest();
 function drawChart(){
  const minute=chartSeconds===60;
  const ranges=minute?minuteRanges:fiveMinuteRanges;
@@ -378,9 +399,8 @@ function draw(s){
  const delta=s.price-ref;
  $('delta').textContent=ref?(delta>=0?'+':'')+delta.toFixed(2)+'  ('+(delta>=0?'+':'')+(delta/ref*100).toFixed(2)+'%) · 近 1 小时':'';
  $('delta').className=ref?(delta>=0?'up':'down'):'';
- $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?'卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
- $('stamp').textContent=s.time?'北京 '+dateTime(s.time):'';
- for(const k of ['upper','mid','lower'])$(k).textContent=fmt(last?.[k],2);
+ $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?(mode==='mt4'?'卖出价图':'中间价图')+' · 卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
+ $('stamp').textContent=s.time?(replay?'回放报价':'最新报价')+' · 北京 '+dateTime(s.time):'';
  let problem=s.error||'';
  if(s.status==='stale')problem='报价过期，已暂停新提醒，等待行情恢复。';
  if(s.status==='waiting'&&!problem)problem='正在连接黄金行情。也可以打开历史回放查看已记录信号。';

@@ -130,6 +130,12 @@
       return Math.max(0, this.totalSlots() - this.span);
     }
 
+    followLatest() {
+      this.offset = 0;
+      this.hover = null;
+      this.draw();
+    }
+
     reset() {
       if (this.drag && this.canvas.hasPointerCapture(this.drag.id)) {
         this.canvas.releasePointerCapture(this.drag.id);
@@ -218,6 +224,7 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       if (!this.bars.length) {
+        this.onViewport?.(null);
         ctx.fillStyle = MUTED;
         ctx.fillText('等待行情数据', width / 2, height / 2);
         return;
@@ -234,6 +241,13 @@
       const first = minuteView ? indexAtOrAfter(this.bars, startTime) : endSlot - length;
       const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
       const bars = this.bars.slice(first, end);
+      this.onViewport?.({
+        start: minuteView ? startTime : bars[0].t,
+        end: minuteView ? startTime + (length-1)*60 : bars.at(-1).t,
+        last: bars.at(-1),
+        historical: this.offset > 0,
+        period: this.periodSeconds
+      });
       const step = (right - left - Math.min(26, right * 0.05)) / length;
       let min = Infinity;
       let max = -Infinity;
@@ -252,7 +266,7 @@
       const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
       const top = !minuteView && height >= 180 && right >= 190 ? 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
-      const zones = this.zones.filter(z => z.index >= first && z.index - 5 < end);
+      const zones = this.zones.filter(z => z.index >= first && z.index < end);
       this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
       this.drawAxes(bars);
       if (!bars.length) {
