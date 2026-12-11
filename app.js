@@ -244,14 +244,19 @@ chart.onViewport=viewport=>{
  const right=dateTime(viewport.end).slice(0,11);
  const range=left+'–'+(left.slice(0,5)===right.slice(0,5)?hm(viewport.end):right);
  const text=(viewport.historical?'查看历史':'图中 K 线')+' · 北京 '+range+
-   (viewport.historical&&viewport.period===300?' · 下方轨值取图中最后一根':'');
+   (viewport.historical&&Number.isFinite(last?.upper)?' · 下方轨值取图中最后一根':'');
  if($('visibleTime').textContent!==text)$('visibleTime').textContent=text;
  box.classList.toggle('panned',viewport.historical);
  $('followQuote').hidden=!viewport.historical;
  $('followQuote').textContent=mode==='replay'?'回到回放时刻':'回到最新';
 };
 $('followQuote').onclick=()=>chart.followLatest();
-let previewSelected=location.hash==='#mt4-preview';
+function linkedPreviewPeriod(){
+ if(location.hash==='#mt4-preview-1m')return 60;
+ if(location.hash==='#mt4-preview')return 300;
+ return null;
+}
+let previewSelected=linkedPreviewPeriod()!==null;
 let previewInput=null, previewResult=null;
 
 function previewFor(s){
@@ -266,9 +271,22 @@ function previewFor(s){
  return result;
 }
 
+function minuteChartBars(replay, showBands, preview){
+ // 回放多取 120 根预热数据，让最左侧可见分钟也能使用更早的行情。
+ const rows=replay?currentReplayMinutes(view.now,showBands?421:301):liveMinutes;
+ if(!showBands||!rows.length)return rows;
+ if(!preview)return GoldMinuteData.withBands(rows).slice(-301);
+ const asOf=replay?view.now:view.time;
+ if(!Number.isFinite(asOf))return [];
+ const latest=rows.at(-1);
+ const forming=!replay&&latest.t<=asOf&&asOf<latest.t+60?{...latest,observedAt:asOf}:undefined;
+ return GoldMt4Preview.compute(rows,asOf,forming,60).bars.slice(-301);
+}
+
 function drawChart(){
  const minute=chartSeconds===60;
- const preview=!minute&&previewSelected;
+ const preview=previewSelected;
+ const showBands=preview||cfg.bands;
  const ranges=minute?minuteRanges:fiveMinuteRanges;
  document.querySelectorAll('[data-len]').forEach((b,i)=>{
     b.textContent=ranges[i][0];
@@ -280,15 +298,18 @@ function drawChart(){
     b.disabled=mode==='mt4'&&b.dataset.seconds==='60';
     if(b.dataset.seconds==='60')b.title=b.disabled?'当前 MT4 接入只提供 5 分钟 K 线':'每根 K 线代表 1 分钟';
  });
- $('bands').hidden=minute||preview;
- $('mt4Preview').hidden=minute;
+ $('bands').hidden=preview;
  $('mt4Preview').setAttribute('aria-pressed',String(preview));
  $('mt4Note').hidden=!preview;
+ if(preview)$('mt4Note').textContent=minute?
+   '分钟红蓝轨沿用 5 分钟拟合参数，最近约 64 根分钟线可能回算。':
+   '红蓝轨为截图拟合，最近约 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。';
  $('chartLevels').classList.toggle('previewView',preview);
+ $('chartLevels').classList.toggle('withBands',!!showBands);
  $('bands').setAttribute('aria-pressed',String(cfg.bands));
  $('chartLevels').classList.toggle('minuteView',minute);
  $('minuteNote').hidden=!minute;
- $('chart').setAttribute('aria-label',minute?'黄金一分钟蜡烛图':preview?'黄金五分钟 MT4 拟合对照图':'黄金五分钟蜡烛图');
+ $('chart').setAttribute('aria-label',minute?(preview?'黄金一分钟 MT4 拟合对照图':'黄金一分钟蜡烛图'):preview?'黄金五分钟 MT4 拟合对照图':'黄金五分钟蜡烛图');
  if(!view)return;
  if(!minute){
     if(mode==='replay')showReplayQuote(view.bars,view.price,view.time,300);
@@ -302,7 +323,7 @@ function drawChart(){
     if(!view.bars.length)$('blank').textContent='等待最新 5 分钟行情…';
     return;
  }
- const bars=mode==='replay'?currentReplayMinutes(view.now):liveMinutes;
+ const bars=minuteChartBars(mode==='replay',showBands,preview);
  const last=bars.at(-1);
  if(mode==='replay'){
     showReplayQuote(bars,last?.c,last?.t+60,60);
@@ -311,10 +332,11 @@ function drawChart(){
  }
  const span=ranges[rangeIndex][1];
  const num=span||(last?1+Math.round((last.t-bars[0].t)/60):60);
- chart.setData(bars,[],num||60,{showBands:false,periodSeconds:60});
+ chart.setData(bars,[],num||60,{showBands:!!showBands,periodSeconds:60,preview});
  $('blank').hidden=!!last;
  if(!last)$('blank').textContent=minuteProblem||'正在读取 1 分钟行情…';
- const note='预警按 5 分钟确认';
+ const note=showBands&&last&&!Number.isFinite(last.upper)?
+   '轨道预热中（需要 '+(preview?121:101)+' 根分钟线） · 预警按 5 分钟确认':'预警按 5 分钟确认';
  if(!last){$('minuteNote').textContent=note;return;}
  const quoteBucket=Math.floor(view.time/60)*60;
  if(minuteProblem||mode!=='replay'&&last.t<quoteBucket){
@@ -336,7 +358,7 @@ function showReplayQuote(bars,price,time,period){
 
 const fiveMinuteRanges=[['3小时',36],['6小时',72],['12小时',144],['全部',288]];
 const minuteRanges=[['30分钟',30],['1小时',60],['3小时',180],['全部',0]];
-let chartSeconds=300,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
+let chartSeconds=mode==='mt4'?300:linkedPreviewPeriod()??300,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
 let replayMinuteFile=null,replayMinuteRequest=null,minuteRetryAt=0;
 
 async function loadReplayMinutes(){
@@ -361,10 +383,10 @@ function replayMinuteIndex(t){
  }
  return low;
 }
-function currentReplayMinutes(t){
+function currentReplayMinutes(t,limit=301){
  if(!replayMinuteFile)return [];
  const end=replayMinuteIndex(t);
- return replayMinuteFile.slice(Math.max(0,end-301),end)
+ return replayMinuteFile.slice(Math.max(0,end-limit),end)
    .map(([t,o,h,l,c])=>({t,o:o/1000,h:h/1000,l:l/1000,c:c/1000}));
 }
 function nextReplayTime(s){
@@ -511,13 +533,14 @@ $('scrub').oninput=()=>{pause();$('replayclock').textContent='北京 '+dateTime(
 $('bands').onclick=()=>{cfg.bands=!cfg.bands;save();drawChart()};
 $('mt4Preview').onclick=()=>{
  previewSelected=!previewSelected;
- if(!previewSelected&&location.hash==='#mt4-preview')history.replaceState(null,'',location.pathname+location.search);
+ if(!previewSelected&&linkedPreviewPeriod())history.replaceState(null,'',location.pathname+location.search);
  drawChart();
 };
 window.addEventListener('hashchange',()=>{
- if(location.hash==='#mt4-preview'){
+ const target=linkedPreviewPeriod();
+ if(target){
     previewSelected=true;
-    if(chartSeconds!==300)document.querySelector('[data-seconds="300"]').click();
+    if(chartSeconds!==target&&mode!=='mt4')document.querySelector('[data-seconds="'+target+'"]').click();
     else drawChart();
  }
 });

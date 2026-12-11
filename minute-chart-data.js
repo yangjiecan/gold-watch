@@ -105,5 +105,26 @@ window.GoldMinuteData = (() => {
     return bars.map(bar => ({ ...bar }));
   }
 
-  return Object.freeze({ load });
+  function withBands(bars) {
+    const typical = [];
+    const ranges = [];
+    return bars.map((bar, i) => {
+      const { h, l, c } = bar;
+      const previousClose = i ? bars[i-1].c : c;
+      typical.push((h + l + c) / 3);
+      ranges.push(Math.max(h - l, Math.abs(h - previousClose), Math.abs(l - previousClose)));
+      if (i < 100) return { ...bar, mid:null, upper:null, lower:null };
+
+      // 与五分钟模型使用相同求和顺序。只有真实存在的柱参与计算。
+      let weighted = 0;
+      let range = 0;
+      for (let j = i - 55; j <= i; j++) weighted += (j - i + 56) * typical[j];
+      for (let j = i - 99; j <= i; j++) range += ranges[j];
+      const mid = weighted / 1596;
+      const width = 2.5 * (range / 100);
+      return { ...bar, mid, upper:mid + width, lower:mid - width };
+    });
+  }
+
+  return Object.freeze({ load, withBands });
 })();

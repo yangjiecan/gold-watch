@@ -30,8 +30,9 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 #chartLevels.previewView>div:nth-child(2) i{background:repeating-linear-gradient(90deg,#8894a5,#8894a5 3px,transparent 3px,transparent 5px)}
 #chartLevels.previewView>div:nth-child(3) i{background:#3463be}
 @media(max-width:550px){#mt4Note{margin:6px 8px 0}}
-#chartLevels.minuteView>div{display:none}
+#chartLevels.minuteView:not(.withBands)>div{display:none}
 #chartLevels #minuteNote{color:var(--sub);line-height:1.5}
+@media(max-width:550px){#bands{font-size:12px}}
 .chartWindow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:4px 24px 0;color:var(--sub);font-size:12px}
 .chartWindow.panned{color:#885a13}
 #followQuote{color:#885a13;background:var(--tint);padding:2px 8px;border-radius:5px}

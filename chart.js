@@ -98,11 +98,11 @@
           this.bars[this.bars.length - 1 - this.offset]?.t;
       }
       this.periodSeconds = period;
-      this.preview = period === 300 && options.preview === true;
+      this.preview = options.preview === true;
       this.bars = bars || [];
       this.alerts = period === 300 && !this.preview ? alerts || [] : [];
       this.zones = period === 300 ? signalZones(this.bars, options.signals || []) : [];
-      this.showBands = period === 300 && options.showBands !== false;
+      this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
       if (changedPeriod || this.count !== next || !this.bars.length) {
         this.count = next;
@@ -409,12 +409,13 @@
     drawChannel(bars) {
       const { ctx } = this;
       const { x, y } = this.layout;
+      const follows = i => this.periodSeconds !== 60 || bars[i].t - bars[i - 1].t === 60;
       let first = 0;
       while (first < bars.length) {
         const valid = b => Number.isFinite(b.upper) && Number.isFinite(b.lower);
         if (!valid(bars[first])) { first++; continue; }
         let end = first + 1;
-        while (end < bars.length && valid(bars[end])) end++;
+        while (end < bars.length && valid(bars[end]) && follows(end)) end++;
         ctx.beginPath();
         ctx.moveTo(x(first), y(bars[first].upper));
         for (let i = first + 1; i < end; i++) ctx.lineTo(x(i), y(bars[i].upper));
@@ -432,7 +433,7 @@
         let active = false;
         bars.forEach((bar, i) => {
           if (!Number.isFinite(bar[key])) { active = false; return; }
-          if (active) ctx.lineTo(x(i), y(bar[key]));
+          if (active && follows(i)) ctx.lineTo(x(i), y(bar[key]));
           else ctx.moveTo(x(i), y(bar[key]));
           active = true;
         });
