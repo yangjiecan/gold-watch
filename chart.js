@@ -15,6 +15,17 @@
   const SHORT = { label: '做空', edge: '#267B24', fill: 'rgba(65, 166, 47, .37)' };
   const PENDING = '#B27B1A';
 
+  function indexAtOrAfter(bars, time) {
+    let low = 0;
+    let high = bars.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (bars[mid].t < time) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  }
+
   function signalZones(bars, signals) {
     // 信号记录收盘时间，K 线记录开盘时间。只框突破柱之前的五根。
     const byClose = new Map(signals);
@@ -61,6 +72,7 @@
       this.bars = [];
       this.alerts = [];
       this.zones = [];
+      this.periodSeconds = 300;
       this.count = this.span = 96;
       this.offset = 0;
       this.hover = this.drag = null;
@@ -77,30 +89,51 @@
     }
 
     setData(bars, alerts, count, options = {}) {
-      const anchor = this.offset ? this.bars[this.bars.length - 1 - this.offset]?.t : null;
+      const period = options.periodSeconds === 60 ? 60 : 300;
+      const changedPeriod = this.periodSeconds !== period;
+      let anchor = null;
+      if (!changedPeriod && this.offset && this.bars.length) {
+        anchor = period === 60 ? this.bars.at(-1).t - this.offset * period :
+          this.bars[this.bars.length - 1 - this.offset]?.t;
+      }
+      this.periodSeconds = period;
       this.bars = bars || [];
-      this.alerts = alerts || [];
-      this.zones = signalZones(this.bars, options.signals || []);
-      this.showBands = options.showBands !== false;
+      this.alerts = period === 300 ? alerts || [] : [];
+      this.zones = period === 300 ? signalZones(this.bars, options.signals || []) : [];
+      this.showBands = period === 300 && options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
-      if (this.count !== next || !this.bars.length) {
+      if (changedPeriod || this.count !== next || !this.bars.length) {
         this.count = next;
         this.reset();
         return;
       }
       // 新行情到达时，历史视图按最右一根的时间定位。
       if (anchor != null) {
-        const index = this.bars.findIndex(b => b.t === anchor);
-        this.offset = index < 0 ? 0 : Math.min(this.maxOffset(), this.bars.length - 1 - index);
+        if (period === 60) {
+          this.offset = clamp(Math.round((this.bars.at(-1).t - anchor) / period), 0, this.maxOffset());
+        } else {
+          const index = this.bars.findIndex(b => b.t === anchor);
+          this.offset = index < 0 ? 0 : Math.min(this.maxOffset(), this.bars.length - 1 - index);
+        }
       }
       this.draw();
     }
 
+    totalSlots() {
+      if (this.periodSeconds === 60 && this.bars.length) {
+        return 1 + Math.round((this.bars.at(-1).t - this.bars[0].t) / 60);
+      }
+      return this.bars.length;
+    }
+
     maxOffset() {
-      return Math.max(0, this.bars.length - this.span);
+      return Math.max(0, this.totalSlots() - this.span);
     }
 
     reset() {
+      if (this.drag && this.canvas.hasPointerCapture(this.drag.id)) {
+        this.canvas.releasePointerCapture(this.drag.id);
+      }
       this.offset = 0;
       this.span = this.count;
       this.hover = this.drag = null;
@@ -165,7 +198,8 @@
         this.hover = position(event);
         const fraction = clamp((this.hover.x - left) / (step * length), 0, 1);
         const span = Math.round(length * (event.deltaY < 0 ? 0.83 : 1.2));
-        this.span = clamp(span, Math.min(12, this.bars.length), this.bars.length);
+        const total = this.totalSlots();
+        this.span = clamp(span, Math.min(12, total), total);
         // 鼠标指向的 K 线在缩放前后尽量留在原位。
         this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
         this.draw();
@@ -192,9 +226,14 @@
       const right = width - (width < 480 ? 63 : 72);
       const bottom = height - 28;
       const left = 8;
-      const end = this.bars.length - this.offset;
-      const bars = this.bars.slice(Math.max(0, end - this.span), end);
-      const length = bars.length;
+      const minuteView = this.periodSeconds === 60;
+      const endSlot = this.totalSlots() - this.offset;
+      const length = Math.min(this.span, endSlot);
+      // M1 横轴按实际经过的分钟数留白，十字线不会从空缺中借用旁边的价格。
+      const startTime = this.bars[0].t + (endSlot - length) * this.periodSeconds;
+      const first = minuteView ? indexAtOrAfter(this.bars, startTime) : endSlot - length;
+      const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
+      const bars = this.bars.slice(first, end);
       const step = (right - left - Math.min(26, right * 0.05)) / length;
       let min = Infinity;
       let max = -Infinity;
@@ -205,16 +244,23 @@
         if (Number.isFinite(b.lower)) min = Math.min(min, b.lower);
         if (Number.isFinite(b.upper)) max = Math.max(max, b.upper);
       }
+      if (!bars.length) min = max = this.bars[first].c;
       const pad = Math.max((max - min) * 0.06, 0.05);
       min -= pad;
       max += pad;
-      const x = i => left + (i + 0.5) * step;
-      const top = height >= 180 && right >= 190 ? 24 : 0;
+      const slotX = slot => left + (slot + 0.5) * step;
+      const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
+      const top = !minuteView && height >= 180 && right >= 190 ? 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
-      const first = end - length;
       const zones = this.zones.filter(z => z.index >= first && z.index - 5 < end);
-      this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones };
+      this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
       this.drawAxes(bars);
+      if (!bars.length) {
+        ctx.fillStyle = MUTED;
+        ctx.textAlign = 'center';
+        ctx.fillText('此时段无分钟报价', right / 2, bottom / 2);
+        return;
+      }
       ctx.save();
       ctx.beginPath();
       ctx.rect(left, top, right - left, bottom - top);
@@ -233,7 +279,7 @@
       ctx.restore();
       if (top) this.drawLegend();
       if (!this.offset) {
-        const latest = bars[length - 1];
+        const latest = bars.at(-1);
         const py = y(latest.c);
         ctx.strokeStyle = color(latest);
         ctx.lineWidth = 1;
@@ -250,14 +296,14 @@
 
     drawAxes(bars) {
       const { width, ctx } = this;
-      const { right, top, bottom, step, min, max, x, y } = this.layout;
+      const { right, top, bottom, step, min, max, slotX, length, startTime, y } = this.layout;
       const tick = axisStep(max - min, bottom);
       ctx.strokeStyle = '#DFE5E9';
       ctx.fillStyle = MUTED;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 4]);
       ctx.textAlign = 'right';
-      for (let p = Math.ceil(min / tick) * tick; p < max; p += tick) {
+      for (let p = Math.ceil(min / tick) * tick; bars.length && p < max; p += tick) {
         const py = y(p);
         segment(ctx, 0, py, right, py);
         if (this.offset || Math.abs(py - y(bars[bars.length - 1].c)) > 18) {
@@ -266,16 +312,25 @@
       }
       ctx.textAlign = 'center';
       const spacing = Math.max(1, Math.ceil((width < 480 ? 66 : 92) / step));
-      const every = [1, 2, 3, 6, 12, 24, 36, 48, 72, 144].find(n => n >= spacing) || spacing;
+      const intervals = this.periodSeconds === 60 ?
+        [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720] :
+        [1, 2, 3, 6, 12, 24, 36, 48, 72, 144];
+      const every = intervals.find(n => n >= spacing) || spacing;
       let last = -Infinity;
-      bars.forEach((bar, i) => {
-        const px = x(i);
-        if (px < 23 || px > right - 20 || px - last < 52 || Math.floor(bar.t / 300) % every) return;
-        const time = clock(bar.t);
+      const tickAt = (slot, timestamp) => {
+        const px = slotX(slot);
+        if (px < 23 || px > right - 20 || px - last < 52 || Math.floor(timestamp / this.periodSeconds) % every) return;
+        const time = clock(timestamp);
         segment(ctx, px, top, px, bottom);
         ctx.fillText(time.endsWith('00:00') ? time.slice(0, 5) : time.slice(6), px, bottom + 15);
         last = px;
-      });
+      };
+      if (this.periodSeconds === 60) {
+        const firstTick = (every - (startTime / 60) % every) % every;
+        for (let i = firstTick; i < length; i += every) tickAt(i, startTime + i * 60);
+      } else {
+        bars.forEach((bar, i) => tickAt(i, bar.t));
+      }
       ctx.setLineDash([]);
       ctx.strokeStyle = '#E8ECEF';
       segment(ctx, 0, bottom, right, bottom);
@@ -403,10 +458,13 @@
 
     drawCrosshair(bars) {
       const { ctx, hover, width } = this;
-      const { left, right, top, bottom, length, step, min, max, x, y, first, zones } = this.layout;
+      const { left, right, top, bottom, length, step, min, max, x, y, first, zones, startTime } = this.layout;
       if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
-      const index = clamp(Math.floor((hover.x - left) / step), 0, length - 1);
+      const slot = clamp(Math.floor((hover.x - left) / step), 0, length - 1);
+      const time = startTime + slot * this.periodSeconds;
+      const index = this.periodSeconds === 60 ? indexAtOrAfter(bars, time) : slot;
       const b = bars[index];
+      if (!b || (this.periodSeconds === 60 && b.t !== time)) return;
       const px = x(index);
       const value = max - (hover.y - top - 14) / (bottom - top - 28) * (max - min);
       ctx.strokeStyle = '#74838F';

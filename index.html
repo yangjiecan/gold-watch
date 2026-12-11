@@ -37,11 +37,11 @@
   <div class="metadata"><span id="quotedetail">美元 / 盎司</span><span id="stamp"></span></div>
  </div>
  <div class="tools">
-  <div class="period"><strong>5 分钟</strong><button class="toggle" id="bands" aria-pressed="true"><span data-i="layers"></span>价格通道</button></div>
+  <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button></div><button class="toggle" id="bands" aria-pressed="true"><span data-i="layers"></span>价格通道</button></div>
   <div class="range"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button><button id="reset" class="icon" aria-label="复位图表" title="复位图表" data-i="reset"></button></div>
  </div>
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
- <div class="levels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="countdown"></span></div>
+ <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span><span id="countdown"></span></div>
 </section>
 <aside class="sidebar">
  <section id="signalCard" class="card signal">
@@ -76,6 +76,7 @@
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="chart.js"></script>
+<script src="minute-chart-data.js"></script>
 <script src="analysis.js"></script>
 <script src="app.js"></script>
 </body></html>

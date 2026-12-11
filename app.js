@@ -231,8 +231,138 @@ function renderSignal(s){
  Array.from(list.children).forEach((b,i)=>{b.onclick=()=>inspect(active[i])});
 }
 function drawChart(){
- if(view)chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals});
+ const minute=chartSeconds===60;
+ const ranges=minute?minuteRanges:fiveMinuteRanges;
+ document.querySelectorAll('[data-len]').forEach((b,i)=>{
+    b.textContent=ranges[i][0];
+    b.classList.toggle('active',i===rangeIndex);
+    b.setAttribute('aria-pressed',String(i===rangeIndex));
+ });
+ document.querySelectorAll('[data-seconds]').forEach(b=>{
+    b.setAttribute('aria-pressed',String(Number(b.dataset.seconds)===chartSeconds));
+    b.disabled=mode==='mt4'&&b.dataset.seconds==='60';
+    if(b.dataset.seconds==='60')b.title=b.disabled?'当前 MT4 接入只提供 5 分钟 K 线':'每根 K 线代表 1 分钟';
+ });
+ $('bands').hidden=minute;
  $('bands').setAttribute('aria-pressed',String(cfg.bands));
+ $('chartLevels').classList.toggle('minuteView',minute);
+ $('minuteNote').hidden=!minute;
+ $('chart').setAttribute('aria-label',minute?'黄金一分钟蜡烛图':'黄金五分钟蜡烛图');
+ if(!view)return;
+ if(!minute){
+    if(mode==='replay')showReplayQuote(view.bars,view.price,view.time,300);
+    chart.setData(view.bars,view.alerts,count,{showBands:cfg.bands,signals:view.signals,periodSeconds:300});
+    $('blank').hidden=!!view.bars.length;
+    if(!view.bars.length)$('blank').textContent='等待最新 5 分钟行情…';
+    return;
+ }
+ const bars=mode==='replay'?currentReplayMinutes(view.now):liveMinutes;
+ const last=bars.at(-1);
+ if(mode==='replay'){
+    showReplayQuote(bars,last?.c,last?.t+60,60);
+    $('play').disabled=!replayMinuteFile;
+    $('step').disabled=!nextReplayTime(view);
+ }
+ const span=ranges[rangeIndex][1];
+ const num=span||(last?1+Math.round((last.t-bars[0].t)/60):60);
+ chart.setData(bars,[],num||60,{showBands:false,periodSeconds:60});
+ $('blank').hidden=!!last;
+ if(!last)$('blank').textContent=minuteProblem||'正在读取 1 分钟行情…';
+ const note='预警按 5 分钟确认';
+ if(!last){$('minuteNote').textContent=note;return;}
+ const quoteBucket=Math.floor(view.time/60)*60;
+ if(minuteProblem||mode!=='replay'&&last.t<quoteBucket){
+    $('minuteNote').textContent='分钟线更新延迟 · 最近一根 '+hm(last.t)+' · '+note;
+ }else{
+    $('minuteNote').textContent=(mode==='replay'?'已收盘分钟线 · ':'1 分钟行情 · ')+note;
+ }
+}
+
+function showReplayQuote(bars,price,time,period){
+ const reference=bars.find(b=>b.t===bars.at(-1)?.t-3600)?.c;
+ const diff=price-reference;
+ $('price').textContent=fmt(price);
+ $('delta').textContent=reference?(diff>=0?'+':'')+diff.toFixed(2)+'  ('+(diff>=0?'+':'')+(100*diff/reference).toFixed(2)+'%) · 近 1 小时':'';
+ $('delta').className=reference?(diff>=0?'up':'down'):'';
+ $('stamp').textContent=Number.isFinite(time)?'北京 '+dateTime(time):'';
+ $('quotedetail').textContent=period===60?'1 分钟收盘卖出价 · 美元 / 盎司':'历史卖出报价 · 美元 / 盎司';
+}
+
+const fiveMinuteRanges=[['3小时',36],['6小时',72],['12小时',144],['全部',288]];
+const minuteRanges=[['30分钟',30],['1小时',60],['3小时',180],['全部',0]];
+let chartSeconds=300,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
+let replayMinuteFile=null,replayMinuteRequest=null,minuteRetryAt=0;
+
+async function loadReplayMinutes(){
+ if(replayMinuteFile)return;
+ if(!replayMinuteRequest){
+    replayMinuteRequest=fetch('./history-1m.json',{signal:AbortSignal.timeout(20000)})
+       .then(response=>{if(!response.ok)throw Error('回放分钟线暂不可用');return response.json()})
+       .then(data=>{
+          if(data.scale!==1000||!Array.isArray(data.bars)||!data.bars.length)throw Error('回放分钟线格式错误');
+          replayMinuteFile=data.bars;
+       }).finally(()=>{replayMinuteRequest=null});
+ }
+ await replayMinuteRequest;
+}
+
+function replayMinuteIndex(t){
+ let low=0,high=replayMinuteFile.length;
+ // 文件存储开盘秒。回放只使用游标前已经完整收盘的分钟。
+ while(low<high){
+    const mid=(low+high)>>>1;
+    if(replayMinuteFile[mid][0]+60<=t)low=mid+1;else high=mid;
+ }
+ return low;
+}
+function currentReplayMinutes(t){
+ if(!replayMinuteFile)return [];
+ const end=replayMinuteIndex(t);
+ return replayMinuteFile.slice(Math.max(0,end-301),end)
+   .map(([t,o,h,l,c])=>({t,o:o/1000,h:h/1000,l:l/1000,c:c/1000}));
+}
+function nextReplayTime(s){
+ if(chartSeconds!==60)return s.next;
+ if(!replayMinuteFile)return null;
+ const row=replayMinuteFile[replayMinuteIndex(s.now)];
+ const next=row&&row[0]+60;
+ return next&&next<=s.limit?Math.min(next,s.next??next):s.next;
+}
+
+function resetMinuteView(){
+ minuteVersion++;
+ minuteFlight=null;
+ liveMinutes=[];
+ minuteProblem='';
+ minuteRetryAt=0;
+}
+
+function requestMinuteChart(){
+ if(!view||chartSeconds!==60||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
+ const replay=mode==='replay';
+ if(replay&&replayMinuteFile)return;
+ if(!replay&&(!Number.isFinite(view.time)||mode!=='public'))return;
+ const version=minuteVersion;
+ minuteFlight=(async()=>{
+    try{
+       const rows=replay?await loadReplayMinutes():await GoldMinuteData.load(view.time);
+       if(version!==minuteVersion)return;
+       if(!replay){
+          if(!rows.length)throw Error('行情源暂缺分钟线');
+          liveMinutes=rows;
+       }
+       minuteProblem='';
+    }catch{
+       if(version!==minuteVersion)return;
+       minuteProblem=replay?'回放分钟线加载失败，可切回 5 分钟':'分钟线暂时无法更新，稍后自动重试';
+       minuteRetryAt=Date.now()+10000;
+    }finally{
+       if(version===minuteVersion){
+          minuteFlight=null;
+          drawChart();
+       }
+    }
+ })();
 }
 function draw(s){
  const replay=mode==='replay';
@@ -264,19 +394,21 @@ function draw(s){
     if(day)$('day').value=day;
     $('scrub').min=s.days[$('day').value][0];$('scrub').max=s.days[$('day').value][1];$('scrub').value=s.now;
     $('replayclock').textContent='北京 '+dateTime(s.now).slice(0,11);
-    $('step').disabled=$('jump').disabled=!s.next;
-    if(!s.next)pause();
+    $('step').disabled=!nextReplayTime(s);
+    $('jump').disabled=!s.next;
+    if(!nextReplayTime(s))pause();
  }
- drawChart();renderSignal(s);renderRows();clock();notify(s);
+ drawChart();requestMinuteChart();renderSignal(s);renderRows();clock();notify(s);
 }
 function clock(){
  if(!view)return;
+ if(chartSeconds===60&&minuteRetryAt&&Date.now()>=minuteRetryAt)requestMinuteChart();
  const n=view.now+(mode==='replay'?0:Math.floor((Date.now()-received)/1000));
  if(mode!=='replay'&&view.status==='open'&&n-view.time>10){
     view.status='stale';draw(view);return;
  }
- const wait=300-((view.status==='open'?Math.max(n,view.time):n)%300);
- $('countdown').textContent=['open','replay'].includes(view.status)?'收盘 '+pad(Math.floor(wait/60))+':'+pad(wait%60):'已暂停';
+ const wait=chartSeconds-((view.status==='open'?Math.max(n,view.time):n)%chartSeconds);
+ $('countdown').textContent=['open','replay'].includes(view.status)?(chartSeconds===60?'1 分钟收盘 ':'收盘 ')+pad(Math.floor(wait/60))+':'+pad(wait%60):'已暂停';
 }
 function pause(){playing=false;clearTimeout(timer);$('play').textContent='播放'}
 async function refresh(force=false,jump=false){
@@ -288,9 +420,10 @@ async function refresh(force=false,jump=false){
     online=true;received=Date.now();view=s;
     if(mode==='replay')at=s.now;
     draw(s);
-    if(playing&&s.next){
+    const next=playing?nextReplayTime(s):null;
+    if(next){
         clearTimeout(timer);
-        timer=setTimeout(()=>{at=s.next;refresh(true)},1250);
+        timer=setTimeout(()=>{at=next;refresh(true)},1250);
     }
  }catch(err){
     if(n!==seq)return;
@@ -305,7 +438,7 @@ async function refresh(force=false,jump=false){
 function switchPage(next){
  if(next!=='log'){
     const feed=next==='replay'?'replay':cfg.feed;
-    if(feed!==mode){view=null;mode=feed;chart.setData([],[],count);$('tbody').innerHTML='';$('price').textContent='—';$('status').textContent='加载中'}
+    if(feed!==mode){view=null;mode=feed;resetMinuteView();if(mode==='mt4')chartSeconds=300;chart.setData([],[],count);$('tbody').innerHTML='';$('price').textContent='—';$('status').textContent='加载中'}
     $('filterKind').value='';$('filterState').value='';
  }
  tab=next;pause();pageIndex=0;
@@ -323,17 +456,28 @@ $('play').onclick=()=>{
  if(!view)return;
  if(playing)return pause();
  playing=true;$('play').textContent='暂停';
- at=view.next||view.first;refresh(true);
+ at=nextReplayTime(view)||view.first;refresh(true);
 };
-$('step').onclick=()=>{pause();if(view?.next){at=view.next;refresh(true)}};
+$('step').onclick=()=>{pause();const next=view&&nextReplayTime(view);if(next){at=next;refresh(true)}};
 $('jump').onclick=()=>{pause();refresh(true,true)};
 $('day').onchange=()=>{pause();at=view.days[$('day').value][0];chart.reset();refresh(true)};
 $('scrub').onchange=()=>{pause();at=Number($('scrub').value);chart.reset();refresh(true)};
 $('scrub').oninput=()=>{pause();$('replayclock').textContent='北京 '+dateTime(Number($('scrub').value)).slice(0,11)};
 $('bands').onclick=()=>{cfg.bands=!cfg.bands;save();drawChart()};
 $('reset').onclick=()=>chart.reset();
-document.querySelectorAll('[data-len]').forEach(b=>b.onclick=()=>{
- count=Number(b.dataset.len);document.querySelectorAll('[data-len]').forEach(btn=>btn.classList.toggle('active',btn===b));drawChart()
+document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{
+ const period=Number(b.dataset.seconds);
+ if(chartSeconds===period||b.disabled)return;
+ if(mode==='replay'){
+    pause();
+    $('play').disabled=false;
+    $('step').disabled=period===300&&!view?.next;
+ }
+ chartSeconds=period;resetMinuteView();
+ drawChart();requestMinuteChart();clock();
+});
+document.querySelectorAll('[data-len]').forEach((b,i)=>b.onclick=()=>{
+ rangeIndex=i;count=fiveMinuteRanges[i][1];drawChart()
 });
 $('filterKind').onchange=$('filterState').onchange=()=>{pageIndex=0;renderRows()};
 $('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageIndex++;renderRows()};
