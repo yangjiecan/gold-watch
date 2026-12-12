@@ -492,28 +492,46 @@ function elapsedText(seconds){
  return (mins?mins+' 分 ':'')+Math.floor(seconds%60)+' 秒';
 }
 
-function checkEstimate(side,entry,exitQuote){
- const qty=$('checkQty').valueAsNumber;
- const stop=$('checkStop').valueAsNumber,take=$('checkTake').valueAsNumber;
- if(!Number.isFinite(qty)||qty<=0)return {error:'持仓量须大于零。'};
- const loss=side*(entry-stop)*qty,profit=side*(take-entry)*qty;
- const hasStop=$('checkStop').value!==''||$('checkStop').validity.badInput;
- const hasTake=$('checkTake').value!==''||$('checkTake').validity.badInput;
- const validStop=stop>0&&side*(exitQuote-stop)>0&&Number.isFinite(loss);
- const validTake=take>0&&profit>0&&Number.isFinite(profit);
- let error='';
- if(hasStop&&!validStop){
-    error=side>0?'止损价须为正数且低于卖出价。':'止损价须高于买入价。';
- }else if(hasTake&&!validTake){
-    error=side>0?'止盈价须高于买入价。':'止盈价须为正数且低于卖出价。';
- }
- return {error,loss:validStop?loss:null,profit:validTake?profit:null};
+let fixedCheck=null;
+let byAmount=false;
+
+function setCheckMethod(amount){
+ byAmount=amount;
+ $('byPrice').setAttribute('aria-pressed',String(!amount));
+ $('byAmount').setAttribute('aria-pressed',String(amount));
+ for(const id of ['checkStop','checkTake'])$(id).parentElement.hidden=amount;
+ for(const id of ['checkRisk','checkReward'])$(id).parentElement.hidden=!amount;
+ $('checkHint').textContent=amount?'输入整笔美元金额，反算止损价和止盈价':'输入止损价或止盈价，估算整笔盈亏';
+ $('checkLossLabel').textContent=amount?'参考止损价':'预计亏损';
+ $('checkProfitLabel').textContent=amount?'参考止盈价':'预计盈利';
+ renderOrderCheck();
 }
 
-function renderOrderCheck(){
- const card=$('orderCheck');
- card.hidden=tab!=='live';
- if(card.hidden)return;
+function checkEstimate(side,entry,exitQuote,qty){
+ const stopField=$(byAmount?'checkRisk':'checkStop');
+ const takeField=$(byAmount?'checkReward':'checkTake');
+ const hasStop=stopField.value!==''||stopField.validity.badInput;
+ const hasTake=takeField.value!==''||takeField.validity.badInput;
+ const risk=stopField.valueAsNumber,reward=takeField.valueAsNumber;
+ // 三位报价向有利方向取整，避免反算后的理论亏损超过预算。
+ const target=amount=>side*Math.ceil((side*entry+amount/qty)*1000-1e-8)/1000;
+ const stop=byAmount?target(-risk):risk;
+ const take=byAmount?target(reward):reward;
+ const loss=side*(entry-stop)*qty,profit=side*(take-entry)*qty;
+ const validStop=risk>0&&stop>0&&side*(exitQuote-stop)>0&&Number.isFinite(loss);
+ const validTake=reward>0&&take>0&&profit>0&&Number.isFinite(profit);
+ let error='';
+ if(hasStop&&!validStop){
+    if(byAmount)error=stop<=0?'该预算对应的止损价须大于零。':'亏损预算须高于整笔点差成本，且留出有效的价格间距。';
+    else error=side>0?'止损价须为正数且低于卖出价。':'止损价须高于买入价。';
+ }else if(hasTake&&!validTake){
+    if(byAmount)error='盈利目标和对应的止盈价均须大于零。';
+    else error=side>0?'止盈价须高于买入价。':'止盈价须为正数且低于卖出价。';
+ }
+ return {error,stop,take,loss:validStop?loss:null,profit:validTake?profit:null};
+}
+
+function currentCheck(){
  const s=view,now=Math.floor(Date.now()/1000);
  const quoted=Number.isFinite(s?.time)&&s.time>0&&Number.isFinite(s.bid)&&s.bid>0&&
     Number.isFinite(s.ask)&&s.ask>=s.bid&&Number.isFinite(s.price)&&s.price>0;
@@ -521,11 +539,29 @@ function renderOrderCheck(){
  const state=!s?'连接中':!online?'连接中断':s.waitingForBar?'同步中':
     s.status==='open'&&!fresh?'报价延迟':statusText[s.status]||'等待报价';
  const source=s?.source||(mode==='mt4'?'MT4':'Biquote · ScoreCM');
- const updated=quoted?' · 北京 '+dateTime(s.time)+' · '+elapsedText(Math.max(0,now-s.time))+'前':'';
- $('checkStamp').textContent=source.replace('Biquote · ','')+' · '+state+updated;
  // 仅取同源的正式收盘信号。图表预览、平移和周期切换都不能改变模拟方向。
  const zones=quoted&&chart.preview?GoldChart.zonesAt(s.bars,s.signals||[],s.time):chart.zones;
  const zone=quoted?zones.at(-1):null;
+ return {source,state,quoted,fresh,zone,closed:quoted&&online&&s.status==='closed',
+    bid:s?.bid,ask:s?.ask,price:s?.price,time:s?.time};
+}
+
+function renderOrderCheck(){
+ const card=$('orderCheck');
+ card.hidden=tab!=='live';
+ if(card.hidden)return;
+ const s=fixedCheck||currentCheck();
+ const {quoted,fresh,source,zone}=s;
+ const age=Math.max(0,Math.floor(Date.now()/1000)-s.time);
+ const updated=quoted?' · 北京 '+dateTime(s.time)+' · '+elapsedText(age)+'前':'';
+ const state=fixedCheck?(s.closed?'休市末次报价':'固定报价'):s.state;
+ $('checkStamp').textContent=source.replace('Biquote · ','')+' · '+state+updated;
+ card.classList.toggle('fixedQuote',!!fixedCheck);
+ $('checkMode').textContent=fixedCheck?'固定模拟':'模拟';
+ const pin=$('checkPin');
+ pin.disabled=!fixedCheck&&!fresh&&!s.closed;
+ pin.setAttribute('aria-pressed',String(!!fixedCheck));
+ pin.textContent=fixedCheck?'恢复跟随':s.closed?'用末次报价演练':'固定试算';
  const up=zone?.side===1;
  $('checkSignal').textContent=zone?(up?'↑ 上破确认':'↓ 下破确认'):'等待确认';
  $('checkSignal').dataset.side=zone?.side||'';
@@ -545,24 +581,48 @@ function renderOrderCheck(){
  $('checkAsk').textContent=quoted?fmt(s.ask):'—';
  $('checkSpread').textContent=quoted?fmt(s.ask-s.bid):'—';
  $('checkEntryLabel').textContent=side?'模拟入场 · '+(side>0?'买入':'卖出'):'模拟入场价';
- $('checkEntry').textContent=fresh&&side?fmt(entry):'—';
+ const ready=fresh||!!fixedCheck;
+ const qty=$('checkQty').valueAsNumber;
+ const cost=(s.ask-s.bid)*qty;
+ const validQty=Number.isFinite(qty)&&qty>0&&Number.isFinite(cost);
+ $('checkCost').textContent=ready&&validQty?'$'+fmt(cost,2):'—';
+ $('checkEntry').textContent=ready&&side?fmt(entry):'—';
  let result;
- if(!fresh)result={error:state+'，'+(quoted?'显示最近报价，':'')+'暂停试算。'};
+ if(!ready)result={error:s.closed?'休市中，实时试算已暂停。可用末次报价演练。':state+'，暂停试算。'};
  else if(!side)result={error:'暂无已确认色块，可手动选择方向。'};
- else result=checkEstimate(side,entry,exitQuote);
- $('checkLoss').textContent=result.loss>0?'−$'+fmt(result.loss,2):'—';
- $('checkProfit').textContent=result.profit>0?'+$'+fmt(result.profit,2):'—';
+ else if(!validQty)result={error:'持仓量须大于零。'};
+ else result=checkEstimate(side,entry,exitQuote,qty);
+ const loss=result.loss>0?'−$'+fmt(result.loss,2):'—';
+ const gain=result.profit>0?'+$'+fmt(result.profit,2):'—';
+ $('checkLoss').textContent=byAmount&&result.loss>0?fmt(result.stop):loss;
+ $('checkProfit').textContent=byAmount&&result.profit>0?fmt(result.take):gain;
+ $('checkStopValue').textContent=byAmount&&result.loss>0?'预计 '+loss:'';
+ $('checkTakeValue').textContent=byAmount&&result.profit>0?'预计 '+gain:'';
+ $('checkRatio').textContent=result.loss&&result.profit?fmt(result.profit/result.loss,2)+' : 1':'—';
  $('checkNote').classList.toggle('attention',!!result.error);
- $('checkNote').textContent=result.error||'按当前报价估算，已计点差，未计手续费和滑点。';
+ const basis=fixedCheck?'已固定报价和色块，行情变化不会更新此试算。':'随实时报价更新。';
+ $('checkNote').textContent=result.error||basis+'已计点差，未计手续费和滑点。';
 }
-for(const field of ['checkSide','checkQty','checkStop','checkTake']){
+for(const field of ['checkSide','checkQty','checkStop','checkTake','checkRisk','checkReward']){
  $(field).addEventListener('input',renderOrderCheck);
 }
+$('byPrice').onclick=()=>setCheckMethod(false);
+$('byAmount').onclick=()=>setCheckMethod(true);
+$('checkPin').onclick=()=>{
+ if(fixedCheck)fixedCheck=null;
+ else{
+    const s=currentCheck();
+    if(s.fresh||s.closed)fixedCheck=s;
+ }
+ renderOrderCheck();
+};
 function resetOrderCheck(){
+ fixedCheck=null;
  $('checkSide').value='auto';
  $('checkQty').value='1';
  $('checkStop').value=$('checkTake').value='';
- renderOrderCheck();
+ $('checkRisk').value=$('checkReward').value='';
+ setCheckMethod(false);
 }
 $('checkReset').onclick=resetOrderCheck;
 
@@ -722,6 +782,7 @@ function switchPage(next){
  if(next!=='log'||mode==='archive'){
     const feed=next==='replay'?'replay':next==='archive'?'archive':cfg.feed;
     if(feed!==mode){
+       fixedCheck=null;
        view=null;mode=feed;online=false;resetMinuteView();forecastCache=null;
        if(mode==='mt4')chartSeconds=300;
        chart.setData([],[],count);$('tbody').replaceChildren();$('active').replaceChildren();

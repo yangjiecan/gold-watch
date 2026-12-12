@@ -121,7 +121,15 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .checkHeading,.checkZone,.checkSummary{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap}
 .checkHeading h2{color:var(--ink);display:flex;align-items:center;gap:9px}
 #checkStamp{font-size:12px}
-#checkReset{margin-left:auto;color:var(--gold)}
+#checkReset{color:var(--gold)}
+#checkPin{margin-left:auto;padding:4px 10px;color:#755117;background:#fbf5e7;border-radius:6px;font-weight:550}
+#checkPin[aria-pressed=true]{color:#fff;background:#2d7265}
+#orderCheck.fixedQuote #checkMode{background:#ffedce;color:#885213}
+#orderCheck.fixedQuote .checkQuotes{background:#fffcf5;border-color:#efe4ce}
+.checkMethod{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:14px;font-size:12px}
+.checkMethod [role=group]{display:inline-flex;padding:3px;gap:2px;background:#eff2f3;border-radius:8px}
+.checkMethod button{padding:4px 12px;border-radius:6px;font-size:13px}
+.checkMethod button[aria-pressed=true]{background:white;font-weight:600;color:var(--ink);box-shadow:0 1px 3px #23324026}
 .checkZone{margin:11px 0 14px;font-size:12px;gap:4px 10px}
 #checkSignal{font-size:13px;color:var(--ink)}
 #checkSignal[data-side="1"]{color:#aa3b31}
@@ -137,10 +145,12 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .checkFields input,.checkFields select{font-size:14px;min-width:0;width:100%;border-radius:7px;border:1px solid #dce2e7;padding:6px 9px;color:var(--ink);height:36px;background:white}
 .checkFields input::placeholder{color:var(--muted);font-size:13px}
 .checkFields input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-.checkSummary{margin-top:10px;align-items:baseline;font-size:12px;overflow-wrap:anywhere}
-#checkNote{grid-column:span 2}
+.checkSummary{margin-top:14px;align-items:baseline;font-size:12px;overflow-wrap:anywhere}
+#checkNote{margin-top:10px;font-size:12px}
 #checkNote.attention{color:#945918}
-.checkSummary strong{display:inline-block;font-size:14px;font-weight:600}
+.checkSummary strong{display:block;font-size:16px;font-weight:600;color:var(--ink)}
+.checkSummary small:not(:empty){font-size:12px;display:block}
+#checkStamp{overflow-wrap:anywhere}
 #checkLoss{color:var(--red)}
 #checkProfit{color:var(--green)}
 @media(max-width:1020px){
@@ -152,6 +162,9 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 @media(max-width:650px){
  .checkGrid,.checkSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
  #checkStamp{order:3;width:100%}
+ .checkHeading{column-gap:8px}
+ #checkPin{padding-inline:7px}
+ .checkMethod #checkHint{width:100%}
  .checkFields input{font-size:16px}
  .checkFields select{font-size:14px}
  .checkZone{margin:10px 0}

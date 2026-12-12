@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=8a4329b9f3">
+<link rel="stylesheet" href="style.css?v=706c353010">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -56,8 +56,9 @@
 </section>
 <section id="orderCheck" class="card" aria-labelledby="checkTitle" hidden>
  <div class="checkHeading">
-  <h2 id="checkTitle">下单辅助核对 <span class="experimentLabel">模拟</span></h2>
+  <h2 id="checkTitle">下单辅助核对 <span class="experimentLabel" id="checkMode">模拟</span></h2>
   <span id="checkStamp"></span>
+  <button class="link" type="button" id="checkPin" aria-pressed="false" disabled>固定试算</button>
   <button class="link" type="button" id="checkReset"><span data-i="reset"></span>重置</button>
  </div>
  <div class="checkZone">
@@ -75,6 +76,13 @@
   <div>点差<b id="checkSpread">—</b></div>
   <div><span id="checkEntryLabel">模拟入场价</span><b id="checkEntry">—</b></div>
  </div>
+ <div class="checkMethod">
+  <div role="group" aria-label="试算方式">
+   <button type="button" id="byPrice" aria-pressed="true">按价格</button>
+   <button type="button" id="byAmount" aria-pressed="false">按金额</button>
+  </div>
+  <span id="checkHint">输入止损价或止盈价，估算整笔盈亏</span>
+ </div>
  <div class="checkGrid checkFields">
   <label>模拟方向
    <select id="checkSide"><option value="auto" id="checkAuto">跟随色块</option><option value="1">手动做多</option><option value="-1">手动做空</option></select>
@@ -82,12 +90,16 @@
   <label>持仓量（盎司）<input type="number" inputmode="decimal" min="0" step="any" id="checkQty" value="1" autocomplete="off"></label>
   <label>计划止损价<input type="number" inputmode="decimal" min="0" step="any" id="checkStop" placeholder="输入价格" autocomplete="off"></label>
   <label>计划止盈价<input type="number" inputmode="decimal" min="0" step="any" id="checkTake" placeholder="输入价格" autocomplete="off"></label>
+  <label hidden>整笔亏损预算（美元）<input type="number" inputmode="decimal" min="0" step="any" id="checkRisk" placeholder="输入金额" autocomplete="off"></label>
+  <label hidden>整笔盈利目标（美元）<input type="number" inputmode="decimal" min="0" step="any" id="checkReward" placeholder="输入金额" autocomplete="off"></label>
  </div>
  <div class="checkSummary">
-  <p id="checkNote" role="status">正在获取报价…</p>
-  <div>预计亏损 <strong id="checkLoss">—</strong></div>
-  <div>预计盈利 <strong id="checkProfit">—</strong></div>
+  <div>点差成本<strong id="checkCost">—</strong></div>
+  <div>盈亏比（盈 / 亏）<strong id="checkRatio">—</strong></div>
+  <div><span id="checkLossLabel">预计亏损</span><strong id="checkLoss">—</strong><small id="checkStopValue"></small></div>
+  <div><span id="checkProfitLabel">预计盈利</span><strong id="checkProfit">—</strong><small id="checkTakeValue"></small></div>
  </div>
+ <p id="checkNote" role="status">正在获取报价…</p>
 </section>
 <aside class="sidebar">
  <section class="card" id="referenceCard" hidden>
@@ -140,5 +152,5 @@
 <script src="next-candle.js"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=fb00701799"></script>
+<script src="app.js?v=ca1e81c504"></script>
 </body></html>
