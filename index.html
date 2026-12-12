@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=8c6ec77fb6">
+<link rel="stylesheet" href="style.css?v=0709cdc330">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -93,16 +93,39 @@
    <div><span>累计净价差</span><b id="liveNet">—</b></div>
   </div>
   <div class="reviewBreakdown"><span>止盈 <b id="liveTakes">0</b></span><span>止损 <b id="liveStops">0</b></span><span>到时 <b id="liveTimeouts">0</b></span><span>跟踪中 <b id="liveActive">0</b></span><span>中断 <b id="liveGaps">0</b></span></div>
+  <div id="liveCurve" hidden>
+   <div class="curveMetrics">
+    <span>每笔平均 <b id="liveAverage">—</b></span>
+    <span>最大回撤 <b id="liveDrawdown">—</b></span>
+    <button type="button" id="drawdownJump" class="link" hidden>定位最大回撤</button>
+   </div>
+   <div class="curveArea">
+    <svg viewBox="0 0 600 88" preserveAspectRatio="none" aria-hidden="true">
+     <rect id="curveDrop" y="0" height="88" width="0" rx="3"></rect>
+     <line id="curveZero" x1="0" x2="600"></line>
+     <polyline id="curvePath" fill="none"></polyline>
+    </svg>
+    <span id="curvePoint"></span>
+    <input id="liveScrub" type="range" aria-label="按结束顺序查看每笔累计净价差" min="0" step="1">
+   </div>
+   <div class="curveReadout"><output id="curveCaption" for="liveScrub"></output><span>滑动曲线查看每笔</span></div>
+  </div>
+  <p id="zoneDecision" hidden></p>
   <p id="liveExplanation"></p>
  </section>
  <details id="tradeReview">
-   <summary>查看最近跟踪与退出对照</summary>
+   <summary>查看色块明细与退出对照</summary>
+   <div class="ledgerTools">
+    <label for="ledgerFilter">现场记录 · 北京时间</label>
+    <select id="ledgerFilter"><option value="all">全部色块</option><option value="tracked">已跟踪</option><option value="skipped">已跳过</option><option value="other">待核对或缺记录</option></select>
+   </div>
    <div id="liveRecent"></div>
+   <button type="button" class="link" id="ledgerMore" hidden>显示更早记录</button>
    <p id="liveMethod"></p>
    <p id="exitCounts"></p>
    <p id="contextExits" hidden></p>
    <p id="exitDetails"></p>
-   <p>仅统计本浏览器已走完的 ScoreCM 参考信号，最多保留 120 笔。两种退出用同一入场价，含报价点差，未计其他费用。未触发保护时沿用常规结果。</p>
+   <p>对照只比较上方同批信号，起点和点差相同。未触发保护或逆向提醒时，沿用常规退出。金额均为美元/盎司。</p>
  </details>
  <details id="historyReview">
    <summary>Exness 历史回测 · 单独查看</summary>
@@ -190,5 +213,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=d863a84f33"></script>
+<script src="app.js?v=3e3a940c4d"></script>
 </body></html>
