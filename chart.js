@@ -18,6 +18,9 @@
   const PENDING = '#B27B1A';
   const MA20 = '#B47A18';
   const hasMA = bar => !bar.forming && Number.isFinite(bar.ma20);
+  const HIGHER_RAILS = {upper:'#6585A5',lower:'#6585A5',mid:'#849CB4'};
+  const hasChannel = b => Number.isFinite(b.upper) && Number.isFinite(b.lower) && b.upper >= b.lower;
+  const higherName = period => period === 1800 ? '30 分钟' : '1 小时';
   const PREVIEW_RAILS = { upper: '#C9514B', lower: '#4779B4', mid: '#A1ACB5' };
 
   function indexAtOrAfter(bars, time) {
@@ -93,6 +96,13 @@
       const low = Math.min(...prior.map(b => b.l));
       const close = bars[index].c;
       if (![high, low, close].every(Number.isFinite) || high <= low) continue;
+      if (period >= 1800) {
+        // 只显示本周期真实收盘突破，不继承分钟级观察、收回确认或持仓信息。
+        if (zone.time > asOf || candles.some(b => b.forming) ||
+            (zone.side === 1 ? close <= high : close >= low)) continue;
+        result.set(zone.time, {period, index, start, end, high, low, close, time:zone.time, side:zone.side});
+        continue;
+      }
       const z = { period, index, start, end, high, low, close, time: zone.time, side: zone.side,
         trendAligned: zone.trendAligned === true, quality: zone.quality, reason: zone.reason };
       if (zone.macro) z.macro = zone.macro;
@@ -163,7 +173,7 @@
       this.offset = 0;
       this.wheelPixels = 0;
       this.fitAll = false;
-      this.fitChannel = false;
+      this.channelFits = { short:false, 1800:true, 3600:true };
       this.hover = this.drag = null;
       Object.assign(canvas.style, {
         display: 'block', width: '100%', height: '100%', touchAction: 'pan-y pinch-zoom', cursor: 'crosshair'
@@ -175,6 +185,14 @@
       }
       window.addEventListener('resize', () => this.resize());
       this.resize();
+    }
+
+    get fitChannel() {
+      return this.channelFits[this.higher ? this.periodSeconds : 'short'];
+    }
+
+    set fitChannel(value) {
+      this.channelFits[this.higher ? this.periodSeconds : 'short'] = !!value;
     }
 
     setData(bars, alerts, count, options = {}) {
@@ -199,10 +217,13 @@
       this.historyMarkers = this.reference || this.projectMinutes;
       this.alerts = period === 300 && !this.preview && !this.reference ? alerts || [] : [];
       const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
-      if (this.higher) this.zones = [];
+      if (this.higher) {
+        this.zones = Array.isArray(options.higherZones) ? nativeSignals(this.bars, options.higherZones, period, asOf) : [];
+      }
       else if (!this.nativeZones) this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
       this.setGuides(options.timing, options.position, asOf, false);
-      this.showBands = !this.higher && (period === 60 ? options.showBands === true : options.showBands !== false);
+      this.showBands = this.higher ? options.showBands === true && this.bars.some(hasChannel) :
+        (period === 60 ? options.showBands === true : options.showBands !== false);
       const fitAll = options.fitAll === true;
       const next = this.higher && fitAll ? Math.max(1, this.bars.length) : Math.max(1, Math.floor(count) || 96);
       const previousCount = this.count;
@@ -543,7 +564,7 @@
           min = Math.min(min, b.ma20);
           max = Math.max(max, b.ma20);
         }
-        if (!this.showBands) continue;
+        if (!this.showBands || (this.higher && !hasChannel(b))) continue;
         if (Number.isFinite(b.lower)) channelLow = Math.min(channelLow, b.lower);
         if (Number.isFinite(b.upper)) channelHigh = Math.max(channelHigh, b.upper);
       }
@@ -565,15 +586,18 @@
       // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
       const margin = Math.max((max - min) * 0.04, 0.05);
       const channelExtendsScale = channelLow < min - margin || channelHigh > max + margin;
-      min = Math.min(min, this.fitChannel ? channelLow : Math.max(channelLow, min - margin));
-      max = Math.max(max, this.fitChannel ? channelHigh : Math.min(channelHigh, max + margin));
-      const pad = Math.max((max - min) * (this.fitChannel ? 0.06 : 0.03), 0.05);
+      const fit = this.fitChannel && (!this.higher || Number.isFinite(channelLow));
+      min = Math.min(min, fit ? channelLow : Math.max(channelLow, min - margin));
+      max = Math.max(max, fit ? channelHigh : Math.min(channelHigh, max + margin));
+      const pad = Math.max((max - min) * (fit ? 0.06 : 0.03), 0.05);
       min -= pad;
       max += pad;
       const slotX = slot => left + (slot + 0.5) * step;
       const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
+      const compactLegend = (this.nativeZones && right < 400) ||
+        (this.higher && (zones.length || Number.isFinite(channelLow)) && right < 375);
       const top = (!minuteView || this.projectMinutes || this.nativeZones) && height >= 180 && right >= 190
-        ? this.nativeZones && right < 400 ? 42 : 24 : 0;
+        ? compactLegend ? 42 : 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
       this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, pullbacks, slotX, startTime };
       this.onViewport?.({
@@ -598,7 +622,7 @@
       ctx.rect(left, top, right - left, bottom - top);
       ctx.clip();
       if (this.showBands) this.drawChannel(bars);
-      if (!this.higher) this.drawZones();
+      this.drawZones();
       const body = clamp(step * 0.68, 1, 20);
       ctx.lineWidth = Math.min(1.3, body);
       bars.forEach((bar, i) => {
@@ -633,11 +657,6 @@
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.fillText(price(latest.c), (width + right) / 2, py);
-      }
-      if (this.higher) {
-        this.layout.markers = [];
-        if (this.hover) this.drawCrosshair(bars);
-        return;
       }
       const occupied = [];
       const guides = !this.offset && this.guideLines.length;
@@ -766,12 +785,31 @@
       ctx.font = '500 12px ' + FONT;
       if (this.higher) {
         ctx.fillStyle = ink;
-        ctx.fillText(this.periodSeconds === 1800 ? '30 分钟' : '1 小时', 9, 13);
+        ctx.fillText(higherName(this.periodSeconds), 9, 13);
+        let x = 65;
         if (this.showMA) {
           ctx.strokeStyle = ctx.fillStyle = MA20;
           ctx.lineWidth = 2;
-          segment(ctx, 67, 13, 83, 13);
-          ctx.fillText('MA20', 89, 13);
+          segment(ctx, x, 13, x+16, 13);
+          ctx.fillText('MA20', x+22, 13);
+          x += 67;
+        }
+        const line = this.layout.top === 42 ? 32 : 13;
+        if (line === 32) x = 9;
+        if (this.showBands && bars.some(hasChannel)) {
+          ctx.strokeStyle = ctx.fillStyle = HIGHER_RAILS.upper;
+          ctx.lineWidth = 1.5;
+          segment(ctx, x, line, x+14, line);
+          ctx.fillText('价格通道', x+19, line);
+          x += 75;
+        }
+        if (this.layout.zones.length) {
+          for (const style of [LONG, SHORT]) {
+            badge(ctx, x, line-6, 11, 11, style.fill, 2);
+            ctx.fillStyle = style.edge;
+            ctx.fillText(style.direction, x+15, line);
+            x += 50;
+          }
         }
         if (bars.at(-1)?.forming) {
           ctx.fillStyle = MUTED;
@@ -954,10 +992,10 @@
     drawChannel(bars) {
       const { ctx } = this;
       const { x, y } = this.layout;
-      const follows = i => this.periodSeconds !== 60 || bars[i].t - bars[i - 1].t === 60;
+      const follows = i => this.periodSeconds === 300 || bars[i].t - bars[i - 1].t === this.periodSeconds;
+      const valid = this.higher ? hasChannel : b => Number.isFinite(b.upper) && Number.isFinite(b.lower);
       let first = 0;
       while (first < bars.length) {
-        const valid = b => Number.isFinite(b.upper) && Number.isFinite(b.lower);
         if (!valid(bars[first])) { first++; continue; }
         let end = first + 1;
         while (end < bars.length && valid(bars[end]) && follows(end)) end++;
@@ -966,20 +1004,29 @@
         for (let i = first + 1; i < end; i++) ctx.lineTo(x(i), y(bars[i].upper));
         for (let i = end - 1; i >= first; i--) ctx.lineTo(x(i), y(bars[i].lower));
         ctx.closePath();
-        ctx.fillStyle = this.preview ? 'rgba(106, 122, 137, 0.035)' : 'rgba(227, 179, 68, 0.075)';
+        ctx.fillStyle = this.higher ? 'rgba(101, 133, 165, 0.075)' :
+          this.preview ? 'rgba(106, 122, 137, 0.035)' : 'rgba(227, 179, 68, 0.075)';
         ctx.fill();
         first = end;
       }
       ctx.lineWidth = 1.2;
       for (const key of ['upper', 'lower', 'mid']) {
-        ctx.strokeStyle = this.preview ? PREVIEW_RAILS[key] : (key === 'mid' ? '#C5A14F' : '#D8B66F');
+        ctx.strokeStyle = this.higher ? HIGHER_RAILS[key] :
+          this.preview ? PREVIEW_RAILS[key] : (key === 'mid' ? '#C5A14F' : '#D8B66F');
         ctx.setLineDash(key === 'mid' ? [5, 5] : []);
         ctx.beginPath();
         let active = false;
         bars.forEach((bar, i) => {
-          if (!Number.isFinite(bar[key])) { active = false; return; }
+          if (!Number.isFinite(bar[key]) || (this.higher && !valid(bar))) { active = false; return; }
           if (active && follows(i)) ctx.lineTo(x(i), y(bar[key]));
-          else ctx.moveTo(x(i), y(bar[key]));
+          else {
+            ctx.moveTo(x(i), y(bar[key]));
+            const next = bars[i+1];
+            if (this.higher && (!next || !valid(next) || !follows(i+1) || !Number.isFinite(next[key]))) {
+              ctx.fillStyle = ctx.strokeStyle;
+              ctx.fillRect(x(i)-1.5, y(bar[key])-1, 3, 2);
+            }
+          }
           active = true;
         });
         ctx.stroke();
@@ -1054,14 +1101,27 @@
       if (bottom - top < 115 || right < 138) return;
       const zone = labelled || markers.findLast(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const tipWidth = this.higher ? Math.min(181, right - 12) : zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
+      const tipWidth = this.higher ? Math.min(216, right - 12) : zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
       if (this.higher) {
-        rows = [['北京时间', clock(b.t)], ['状态', b.forming ? '形成中' : '已收盘'],
-          ['开盘', b.o.toFixed(3)], ['最高', b.h.toFixed(3)], ['最低', b.l.toFixed(3)],
-          [b.forming ? '最新价' : '收盘', b.c.toFixed(3)]];
+        const channel = this.showBands && hasChannel(b);
+        const compact = (zone || channel) && bottom - top < 220;
+        const range = (a,c) => a.toFixed(3)+' / '+c.toFixed(3);
+        rows = [['北京时间', clock(b.t)], ['状态', b.forming ? '形成中' : '已收盘']];
+        if (compact) rows.push([b.forming?'开盘 / 现价':'开盘 / 收盘',range(b.o,b.c)], ['最高 / 最低',range(b.h,b.l)]);
+        else rows.push(['开盘', b.o.toFixed(3)], ['最高', b.h.toFixed(3)], ['最低', b.l.toFixed(3)],
+          [b.forming ? '最新价' : '收盘', b.c.toFixed(3)]);
         if (this.showMA && hasMA(b)) rows.push(['MA20', b.ma20.toFixed(3)]);
+        if (channel) {
+          rows.push(['上轨 / 下轨',range(b.upper,b.lower)]);
+          if (Number.isFinite(b.mid)) rows.push(['通道中线',b.mid.toFixed(3)]);
+        }
+        if (zone) {
+          rows.push([higherName(zone.period)+this.zoneTitle(zone),clock(zone.time)],['第六根收盘',zone.close.toFixed(3)]);
+          if (compact) rows.push(['五根高低',range(zone.high,zone.low)]);
+          else rows.push(['五根最高',zone.high.toFixed(3)],['五根最低',zone.low.toFixed(3)]);
+        }
       } else if (!zone) {
         rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
       } else if (zone.period) {

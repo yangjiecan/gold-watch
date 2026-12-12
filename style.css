@@ -63,7 +63,26 @@ header .ordersLink:hover{text-decoration:underline;text-underline-offset:4px}
 #higherMA::before{content:"";width:14px;height:2px;background:currentColor}
 #higherMA[aria-pressed=true]{color:var(--gold);background:#fbf5e7}
 #higherStatus{color:#825b1a}
-#chartLevels.higherView>div{display:none}
+#chartLevels.higherView:not(.withBands)>div{display:none}
+#chartLevels.higherView>div i{background:#6684a3}
+#chartLevels.higherView>div:nth-child(2) i{background:repeating-linear-gradient(90deg,#6684a3,#6684a3 3px,transparent 3px,transparent 5px)}
+#chartLevels.higherView>div{white-space:nowrap}
+#higherZones{gap:6px;padding:5px 7px;font-size:12px;color:var(--sub);font-weight:550;border-radius:6px}
+#higherZones::before{content:"";height:10px;width:19px;background:linear-gradient(to right,#d77f70 45%,transparent 45% 55%,#7eae74 55%);border-radius:2px}
+#higherZones[aria-pressed=true]{color:var(--ink);background:#eff3f4}
+#higherZones[aria-pressed=false]::before{filter:grayscale(1);opacity:.55}
+.chartCard .period.higherView{gap:4px 7px}
+@media(min-width:651px){
+ .period.higherView .chartPeriods button{padding-inline:7px}
+ .period.higherView+.chartViewTools .range button{padding-inline:6px}
+}
+.period.higherView #bands{border:0;border-radius:6px;padding:5px 7px;font-size:12px;gap:5px}
+.period.higherView #bands[aria-pressed=true]{color:#466780;background:#edf3f9}
+@media(max-width:550px){
+ .period.higherView .chartPeriods{flex-basis:100%}
+ .period.higherView .chartPeriods button{flex:1}
+ .chartCard .period.higherView{gap:4px}
+}
 #higherLevels{display:flex;gap:4px 14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 #higherLevels>span{white-space:nowrap}
 #higherMean{color:var(--gold)}

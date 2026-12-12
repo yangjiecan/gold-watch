@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=afee3b408f">
+<link rel="stylesheet" href="style.css?v=c47ac5f3e8">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -41,7 +41,8 @@
  <div class="tools">
   <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button><button type="button" data-seconds="1800" aria-pressed="false">30 分钟</button><button type="button" data-seconds="3600" aria-pressed="false">1 小时</button></div>
    <button type="button" id="higherMA" aria-pressed="true" aria-controls="chart" title="显示或隐藏最近 20 根已收盘 K 线的均价" hidden>MA20</button>
-   <button class="toggle" id="bands" aria-label="价格通道" aria-pressed="true"><span data-i="layers"></span>价格通道</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
+   <button class="toggle" id="bands" title="显示或隐藏价格通道" aria-label="价格通道" aria-pressed="true"><span data-i="layers"></span>价格通道</button>
+   <button type="button" id="higherZones" aria-pressed="true" aria-controls="chart" title="显示或隐藏本周期收盘突破色块" hidden>突破色块</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
   <div class="chartViewTools">
    <div class="range" role="group" aria-label="图表时间范围"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button></div>
    <div class="chartActions" role="group" aria-label="图表视图">
@@ -156,14 +157,14 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=59db5a24c2"></script>
+<script src="chart.js?v=322cdad974"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
 <script src="next-candle.js?v=1065deaf0d"></script>
 <script src="trade-engine.js?v=4c597236ad"></script>
-<script src="market-context.js?v=bac5bf160b"></script>
+<script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=8349b26c03"></script>
+<script src="app.js?v=575b1643d0"></script>
 </body></html>

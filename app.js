@@ -25,7 +25,7 @@ const chart=new GoldChart($('chart'));
 const kinds={focus:'收盘前 1 分钟','30m':'30 分钟内','1h':'提前 1 小时','2h':'提前 2 小时'};
 const states={pending:'待确认',hit:'已命中',miss:'未命中',unknown:'数据不足'};
 const statusText={open:'实时',warming:'预热中',stale:'报价延迟',waiting:'等待接入',closed:'休市',replay:'历史回放',archive:'延迟档案'};
-const cfg={sound:false,desktop:false,trade:true,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true};
+const cfg={sound:false,desktop:false,trade:true,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true,higherBands:true,higherZones:true};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}catch{}
 cfg.feed='public';
 function save(){localStorage.setItem('gold-prefs',JSON.stringify(cfg))}
@@ -255,7 +255,7 @@ function showHigherValues(viewport){
  const b=viewport?.last;
  $('higherLevels').hidden=$('higherStatus').hidden=!b;
  if(!b)return;
- const state=b.forming?'形成中'+(mode==='replay'?' · 已合成至 '+hm(b.observedAt):''):'已收盘';
+ const state=b.forming?'形成中'+(mode==='replay'?' · 已合成至 '+hm(b.observedAt):''):'末根 '+hm(b.observedAt)+' 已收盘';
  const hint=mode==='archive'||mode==='mt4'?'走势参考':'走势参考 · 提示按 '+periodText(chartSeconds);
  $('higherStatus').textContent=state+' · '+hint;
  $('higherCloseLabel').textContent=b.forming?'最新':'收';
@@ -290,11 +290,12 @@ chart.onViewport=viewport=>{
  const text=(viewport.historical?'查看历史':'图中 K 线')+' · 北京 '+range+
    (viewport.historical&&Number.isFinite(last?.upper)?' · 下方轨值取图中最后一根':'');
  if($('visibleTime').textContent!==text)$('visibleTime').textContent=text;
- const empty=!higher&&viewport.visibleZoneCount===0;
- $('zoneStatus').hidden=!empty;
- $('zoneStatus').textContent=previewSelected?'本段暂无候选色块':'本段暂无历史色块';
+ const empty=viewport.visibleZoneCount===0&&(!higher||cfg.higherZones);
+ const issue=higher&&(cfg.higherBands||cfg.higherZones)?higherIssue:'';
+ $('zoneStatus').hidden=!empty&&!issue;
+ $('zoneStatus').textContent=issue||(previewSelected?'本段暂无候选色块':higher?'本段暂无突破色块':'本段暂无历史色块');
  $('lastZone').hidden=!empty||!Number.isFinite(viewport.latestZoneTime);
- if(!$('lastZone').hidden)$('lastZone').title='定位到北京 '+dateTime(viewport.latestZoneTime).slice(0,11)+' 的 '+(previewSelected?5:chartSeconds/60)+' 分钟色块';
+ if(!$('lastZone').hidden)$('lastZone').title='定位到北京 '+dateTime(viewport.latestZoneTime).slice(0,11)+' 的 '+periodText(previewSelected?300:viewport.period)+'色块';
  box.classList.toggle('panned',viewport.historical);
  $('followQuote').hidden=!viewport.historical;
  $('followQuote').textContent=mode==='replay'?'回到回放时刻':view?.status==='archive'?'回到档案末尾':'回到最新';
@@ -302,7 +303,7 @@ chart.onViewport=viewport=>{
 $('followQuote').onclick=()=>chart.followLatest();
 $('chartScale').onclick=()=>{chart.fitChannel=!chart.fitChannel;chart.draw();};
 $('lastZone').onclick=()=>{
- if(chart.focusLatestZone()||chartSeconds!==60)return;
+ if(chart.focusLatestZone()||displayPeriod()!==60)return;
  document.querySelector('[data-seconds="300"]').click();
  chart.focusLatestZone();
 };
@@ -406,7 +407,9 @@ $('contextHelp').onclick=()=>{
      pair('20 根均价 / 14 根平均波幅',fmt(b.mean,2)+' / '+fmt(b.atr,2))+
      pair('10 根走势效率',fmt(b.efficiency*100,0)+'% · '+(b.steady?'相对连贯':'方向或路径不够连贯'));
  }
- showDialog('大周期怎么看','<div class="signalGuide"><p>点击 30 分钟或 1 小时卡片，在主图查看对应 K 线。每根由同源的 6 或 12 根 5 分钟线合成，缺失时跳过。虚线边框表示形成中，不计入均线和方向。金线是最近 20 根已收盘 K 线的移动平均价。</p><p>小图展示最近 20 根收盘价，虚线是均价。价格高于或低于均价至少 0.25 倍平均真实波幅才标偏多或偏空。效率越高，过去 10 根的来回波动越少。</p>'+
+ showDialog('大周期怎么看','<div class="signalGuide"><p>点击 30 分钟或 1 小时卡片，在主图查看对应 K 线。每根由同源的 6 或 12 根 5 分钟线合成，缺失时跳过。虚线边框表示形成中，不计入均线和方向。金线是最近 20 根已收盘 K 线的移动平均价。</p>'+
+ '<h3>价格通道和色块</h3><p>蓝灰通道按当前周期单独计算。中线取 56 根典型价格的加权均值，上下轨各相距 2.5 倍最近 100 根的平均真实波幅。至少需要 101 根数据。实时图会向前补充同源历史，重合蜡烛的开高低收须全部相符。</p>'+
+ '<p>连续五根内触及下轨，第六根收盘超过前五根最高价，标红色上破。触及上轨后收盘低于前五根最低价，标绿色下破。框选前五根，标签标在第六根。同向随后五根不重复。大周期色块仅供看走势，不触发入场或平仓提醒。</p><p>小图展示最近 20 根收盘价，虚线是均价。价格高于或低于均价至少 0.25 倍平均真实波幅才标偏多或偏空。效率越高，过去 10 根的来回波动越少。</p>'+
  explain('30 分钟',c?.m30)+explain('1 小时',c?.h1)+
  '<h3>怎样用于入场和退出？</h3><p>方向不一致也不直接排除。5 分钟信号跟踪期间，入场后新收盘的 30 分钟方向与跟踪相反时提示核对。1 小时只作背景。它们不会下单或改动止损。</p>'+
  '<h3>样本限制</h3><p>Exness 历史测试中，要求两个周期都顺势只留下 8 / 126 笔。30 分钟逆向或浮盈保护先到即退出的回测回撤较低，但还不能确认稳定改善。历史用卖出价 K 线，实时用 ScoreCM 中间价。两个周期都不代表未来一定上涨或下跌。</p></div>');
@@ -425,17 +428,78 @@ function nativeZones(s,seconds){
  });
 }
 
+// 仅在查看大周期时补历史。用同一批已收盘数据预热通道，不改写 1 / 5 分钟行情或交易状态。
+const higherCache=new Map();
+let higherIssue='';
+async function loadHigherHistory(period){
+ const interval=period===1800?'30m':'1h';
+ for(const host of ['api.biquote.io','biquote.io']){
+    try{
+       const response=await fetch('https://'+host+'/api/XAUUSD/ohlc?interval='+interval+'&limit=300',
+          {signal:AbortSignal.timeout(6500),redirect:'error',cache:'no-store'});
+       if(response.status===429)break;
+       if(!response.ok)continue;
+       const rows=GoldContext.providerBars(await response.json(),period);
+       if(rows.length)return rows;
+    }catch{}
+ }
+ throw Error('大周期历史暂不可用');
+}
+function higherHistory(period,asOf){
+ const live=mode==='public'&&view.source==='Biquote · ScoreCM'&&view.symbol==='XAUUSD';
+ const exness=(mode==='replay'||mode==='archive')&&view.symbol==='XAUUSDm';
+ if(!Number.isFinite(asOf)||!live&&!exness)return {};
+ const key=live?period:'exness';
+ const bucket=live?Math.floor(asOf/period):0;
+ let item=higherCache.get(key);
+ if(!item||!item.loading&&(item.bucket!==bucket||item.retryAt&&Date.now()>=item.retryAt)){
+    item={bucket,loading:true,rows:item?.rows};
+    higherCache.set(key,item);
+    const task=live?loadHigherHistory(period):loadReplayMinutes();
+    task.then(rows=>{if(live)item.rows=rows;}).catch(()=>{item.retryAt=Date.now()+60000;}).finally(()=>{
+       item.loading=false;
+       if(view&&referencePeriod&&tab!=='log'&&
+          (live?mode==='public'&&period===referencePeriod:mode==='replay'||mode==='archive'))drawChart();
+    });
+ }
+ if(exness&&replayMinuteFile){
+    // 取当前历史游标之前的分钟线，休市或缺失的时段不插值。
+    const end=replayMinuteIndex(asOf);
+    if(item.end!==end||item.period!==period){
+       item.end=end;item.period=period;
+       item.rows=GoldContext.fromMinutes(currentReplayMinutes(asOf,period/60*300),period,asOf);
+    }
+ }
+ return item;
+}
+function higherLayers(current,period,asOf){
+ const history=higherHistory(period,asOf);
+ const extended=GoldContext.extend(current,history.rows,period,asOf);
+ const bars=GoldMinuteData.withBands(extended);
+ const closed=bars.length-Number(!!bars.at(-1)?.forming);
+ higherIssue='';
+ if(closed<101){
+    higherIssue=history.loading?'正在补充同源历史…':history.retryAt?'大周期历史暂不可用，将自动重试':
+       history.rows?.length&&extended===current&&history.rows[0].t<current[0]?.t?'历史行情未通过重合核对，暂不拼接':
+       '通道需 101 根完整 K 线，已有 '+closed+' 根';
+ }else if(cfg.higherZones&&closed<106)higherIssue='色块需 106 根完整 K 线，已有 '+closed+' 根';
+ const zones=cfg.higherZones?GoldContext.breakouts(bars,period,asOf):undefined;
+ // 先在全部已核验历史上计算，再裁去仅作预热的前缀，保留原本可查看的全部蜡烛。
+ const visible=Math.max(current.length,Math.min(72,bars.length-100));
+ return {bars:bars.slice(-visible),zones};
+}
 function drawHigher(asOf,span){
  const replay=mode==='replay',last=view.bars.at(-1);
  const fresh=online&&view.status==='open'&&!view.waitingForBar&&Math.abs(Date.now()/1000-asOf)<=10;
  const liveBar=fresh&&last?.t===Math.floor(asOf/300)*300?{...last,observedAt:asOf}:null;
- const bars=GoldContext.candles(view.bars,referencePeriod,asOf,{liveBar,replay});
+ const current=GoldContext.candles(view.bars,referencePeriod,asOf,{liveBar,replay});
+ const {bars,zones}=higherLayers(current,referencePeriod,asOf);
  if(replay){
     showReplayQuote(view.bars,last?.c,last?.t+300,300);
     $('step').disabled=!nextReplayTime(view);
  }
  chart.setData(bars,[],span||bars.length,{periodSeconds:referencePeriod,reference:true,
-   showBands:false,showMA,asOf,fitAll:span===0});
+   showBands:cfg.higherBands,higherZones:zones,showMA,asOf,fitAll:span===0});
  $('blank').hidden=!!bars.length;
  if(!bars.length)$('blank').textContent='等待连续的 5 分钟行情合成 '+periodText(referencePeriod)+' K 线';
 }
@@ -444,7 +508,7 @@ function drawChart(){
  const period=displayPeriod(),minute=period===60,higher=period>=1800;
  const preview=!higher&&previewSelected;
  const asOf=mode==='replay'?view?.now:view?.time;
- const showBands=preview||cfg.bands;
+ const showBands=higher?cfg.higherBands:preview||cfg.bands;
  const ranges=higher?higherRanges(period):minute?minuteRanges:fiveMinuteRanges;
  rangeButtons.forEach((b,i)=>{
     b.textContent=ranges[i][0];
@@ -457,7 +521,10 @@ function drawChart(){
  document.querySelectorAll('[data-context-period]').forEach(b=>{
     b.setAttribute('aria-pressed',String(Number(b.dataset.contextPeriod)===period));
  });
- $('bands').hidden=preview||higher;
+ $('bands').hidden=preview;
+ $('bands').parentElement.classList.toggle('higherView',higher);
+ $('higherZones').hidden=!higher;
+ $('higherZones').setAttribute('aria-pressed',String(cfg.higherZones));
  $('mt4Preview').hidden=higher;
  $('higherMA').hidden=!higher;
  $('higherMA').setAttribute('aria-pressed',String(showMA));
@@ -470,7 +537,7 @@ function drawChart(){
    '红蓝轨为截图拟合，最近约 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。';
  $('chartLevels').classList.toggle('previewView',preview);
  $('chartLevels').classList.toggle('withBands',!!showBands);
- $('bands').setAttribute('aria-pressed',String(cfg.bands));
+ $('bands').setAttribute('aria-pressed',String(higher?cfg.higherBands:cfg.bands));
  $('chartLevels').classList.toggle('minuteView',minute);
  $('minuteNote').hidden=!minute;
  $('chart').setAttribute('aria-label',higher?'黄金 '+periodText(period)+' 参考蜡烛图':minute?(preview?'黄金一分钟 MT4 拟合对照图':'黄金一分钟蜡烛图'):preview?'黄金五分钟 MT4 拟合对照图':'黄金五分钟蜡烛图');
@@ -1103,7 +1170,11 @@ $('jump').onclick=()=>{pause();refresh(true,true)};
 $('day').onchange=()=>{pause();at=view.days[$('day').value][0];chart.reset();refresh(true)};
 $('scrub').onchange=()=>{pause();at=Number($('scrub').value);chart.reset();refresh(true)};
 $('scrub').oninput=()=>{pause();$('replayclock').textContent='北京 '+dateTime(Number($('scrub').value)).slice(0,11)};
-$('bands').onclick=()=>{cfg.bands=!cfg.bands;save();drawChart()};
+$('bands').onclick=()=>{
+ const key=referencePeriod?'higherBands':'bands';
+ cfg[key]=!cfg[key];save();drawChart();
+};
+$('higherZones').onclick=()=>{cfg.higherZones=!cfg.higherZones;save();drawChart()};
 $('mt4Preview').onclick=()=>{
  previewSelected=!previewSelected;
  if(!previewSelected&&linkedPreviewPeriod())history.replaceState(null,'',location.pathname+location.search);

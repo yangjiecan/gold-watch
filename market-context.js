@@ -21,11 +21,11 @@
    return a;
  }
  // 走势与指标共用同一套时间边界。任何一根子线缺失时都不能拼成完整蜡烛。
- function combine(bars,first,last,start) {
+ function combine(bars,first,last,start,unit=step) {
    let h=-Infinity,l=Infinity;
    for(let i=first;i<=last;i++){
      const b=bars[i];
-     if(!valid(b)||b.t!==start+(i-first)*step)return null;
+     if(!valid(b)||b.t!==start+(i-first)*unit)return null;
      h=Math.max(h,b.h);l=Math.min(l,b.l);
    }
    return {t:start,o:bars[first].o,h,l,c:bars[last].c};
@@ -50,7 +50,7 @@
    }
    const live=!replay&&liveBar?.t===slot&&liveBar.observedAt===asOf;
    if(live&&!accept({...liveBar,isOpen:false}))return [];
-   const out=[],closes=[];
+   const out=[];
    for(const [start,parts] of groups){
      const forming=start===current;
      if(forming&&!live&&!replay)continue;
@@ -59,14 +59,94 @@
      const bar=combine(parts,0,parts.length-1,start);
      if(!bar)continue;
      if(out.length&&start<=out.at(-1).t)return [];
-     if(!forming){
-       closes.push(bar.c);
+     out.push({...bar,forming,observedAt:forming?(live?asOf:slot):start+period});
+   }
+   return withMean(out);
+ }
+ function withMean(rows){
+   const closes=[];
+   return rows.map(b=>{
+     if(!b.forming){
+       closes.push(b.c);
        if(closes.length>20)closes.shift();
      }
-     const ma20=!forming&&closes.length===20?closes.reduce((a,b)=>a+b,0)/20:null;
-     out.push({...bar,forming,ma20,observedAt:forming?(live?asOf:slot):start+period});
+     const ma20=!b.forming&&closes.length===20?closes.reduce((a,v)=>a+v,0)/20:null;
+     return {...b,ma20};
+   });
+ }
+ function complete(b,period,asOf){
+   return valid(b)&&!b.forming&&Number.isSafeInteger(b.t)&&b.t>0&&b.t%period===0&&
+      b.t+period<=asOf&&(b.observedAt==null||b.observedAt<=asOf);
+ }
+ // 旧版本地页面只提供分钟档案。仅从五根连续、完整的同源分钟线还原更早的 M5。
+ function fromMinutes(rows,period,asOf){
+   const five=[];
+   for(let i=4;i<rows.length;i++){
+     const t=rows[i].t+60;
+     if(t%step||t>asOf)continue;
+     const bar=combine(rows,i-4,i,t-step,60);
+     if(bar)five.push(bar);
    }
-   return out;
+   return candles(five,period,asOf);
+ }
+ function providerBars(data,period){
+   const interval=period===1800?'30m':period===3600?'1h':null;
+   if(!interval||data?.symbol!=='XAUUSD'||data.interval!==interval||!Array.isArray(data.bars))return [];
+   if(data.source&&data.source!=='ScoreCM.com')return [];
+   const rows=new Map();
+   for(const r of data.bars){
+     if(r?.isOpen!==false||typeof r.openTime!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/.test(r.openTime))continue;
+     const t=Date.parse(r.openTime)/1000;
+     const vals=[r.open,r.high,r.low,r.close,r.tickVolume];
+     if(!vals.every(v=>typeof v==='number'||typeof v==='string'&&v.trim()))continue;
+     const [o,h,l,c,tickVolume]=vals.map(Number);
+     const b={t,o,h,l,c,tickVolume,forming:false,observedAt:t+period};
+     if(!complete(b,period,Infinity))continue;
+     const prev=rows.get(t);
+     if(prev&&['o','h','l','c'].some(k=>b[k]!==prev[k]))return [];
+     rows.set(t,b);
+   }
+   return [...rows.values()].sort((a,b)=>a.t-b.t);
+ }
+ // 原生历史只用来向左扩展。逐根核对重合的已收盘四价，禁止覆盖本页蜡烛或填补中间的缺口。
+ function extend(bars,history,period,asOf){
+   if(!bars?.length||!history?.length||![1800,3600].includes(period)||!Number.isFinite(asOf))return bars;
+   const known=new Map(bars.filter(b=>complete(b,period,asOf)).map(b=>[b.t,b]));
+   const older=[];
+   let matched=false,last=0,source=bars[0].source;
+   for(const b of history){
+     if(!complete(b,period,asOf))continue;
+     if(b.t<=last||source&&b.source&&b.source!==source)return bars;
+     if(b.source)source=b.source;
+     last=b.t;
+     const same=known.get(b.t);
+     if(same){
+       if(['o','h','l','c'].some(k=>b[k]!==same[k]))return bars;
+       matched=true;
+     }
+     if(b.t<bars[0].t)older.push({...b,forming:false,observedAt:b.t+period});
+   }
+   return matched&&older.length?withMean(older.concat(bars)):bars;
+ }
+ // 大周期只标记本周期已发生的突破，不运行小周期回踩、入场或退出策略。
+ function breakouts(bars,period,asOf){
+   if(!Array.isArray(bars)||![1800,3600].includes(period)||!Number.isFinite(asOf))return [];
+   const zones=[],last=new Map();
+   for(let i=5;i<bars.length;i++){
+     const current=bars[i];
+     if(!complete(current,period,asOf))continue;
+     const prior=bars.slice(i-5,i);
+     if(!prior.every((b,j)=>complete(b,period,asOf)&&b.t===current.t-(5-j)*period&&
+        Number.isFinite(b.upper)&&Number.isFinite(b.lower)&&Number.isFinite(b.mid)&&b.upper>b.mid&&b.mid>b.lower))continue;
+     const high=Math.max(...prior.map(b=>b.h)),low=Math.min(...prior.map(b=>b.l));
+     if(high<=low)continue;
+     const side=current.c>high&&prior.some(b=>b.l<=b.lower)?1:
+                current.c<low&&prior.some(b=>b.h>=b.upper)?-1:0;
+     if(!side||i-(last.get(side)??-6)<=5)continue;
+     last.set(side,i);
+     zones.push({period,time:current.t+period,side});
+   }
+   return zones;
  }
  function build(bars,period){
    const size=period/step,group=[],byEnd=new Map();
@@ -155,5 +235,5 @@
    if(p.halfHourAt&&(!p.pullbackAt||p.halfHourAt<=p.pullbackAt))return p.halfHourPrice;
    return p.pullbackPrice??p.exit;
  }
- root.GoldContext=Object.freeze({series,candles,classify,checkExit,firstExit});
+ root.GoldContext=Object.freeze({series,candles,fromMinutes,providerBars,extend,breakouts,classify,checkExit,firstExit});
 })(typeof window==='undefined'?globalThis:window);
