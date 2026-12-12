@@ -532,8 +532,6 @@
       ctx.textAlign = 'center';
       if (!this.bars.length) {
         this.onViewport?.(null);
-        ctx.fillStyle = MUTED;
-        ctx.fillText('等待行情数据', width / 2, height / 2);
         return;
       }
 

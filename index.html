@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=ba145467b0">
+<link rel="stylesheet" href="style.css?v=8c6ec77fb6">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -54,7 +54,7 @@
   </div>
  </div>
  <div id="tradeStrip" hidden><strong id="stripAction"></strong><span id="stripTip"></span><time id="stripClock"></time></div>
- <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
+ <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="chartEmpty" class="chartEmpty"><span id="blank" role="status">正在加载行情…</span><button type="button" id="retryChart" class="outline" hidden>重新加载</button></div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
  <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><span id="higherStatus" hidden></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
  <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span>
@@ -84,17 +84,33 @@
  <p id="trackedMove" hidden></p>
  <p id="guardStatus" hidden></p>
  <p id="contextWarning" hidden></p>
- <div class="guideStats">
-   <div><span id="sampleLabel">同类历史盈利占比</span><b id="sampleRate">—</b></div>
-   <p id="sampleDetail"></p>
- </div>
- <p id="guideNote"></p>
+ <section id="liveReview" aria-labelledby="liveReviewTitle">
+  <div class="row reviewHead"><h3 id="liveReviewTitle">实时验证</h3><span id="reviewState">等待行情</span></div>
+  <div class="reviewNumbers">
+   <div><span>现场色块</span><b id="liveZones">0</b></div>
+   <div><span id="liveEntryLabel">入场参考</span><b id="liveEntries">0</b></div>
+   <div><span>盈利 / 已结束</span><b id="liveRatio">—</b></div>
+   <div><span>累计净价差</span><b id="liveNet">—</b></div>
+  </div>
+  <div class="reviewBreakdown"><span>止盈 <b id="liveTakes">0</b></span><span>止损 <b id="liveStops">0</b></span><span>到时 <b id="liveTimeouts">0</b></span><span>跟踪中 <b id="liveActive">0</b></span><span>中断 <b id="liveGaps">0</b></span></div>
+  <p id="liveExplanation"></p>
+ </section>
  <details id="tradeReview">
-   <summary>查看退出对照与历史点差</summary>
+   <summary>查看最近跟踪与退出对照</summary>
+   <div id="liveRecent"></div>
+   <p id="liveMethod"></p>
    <p id="exitCounts"></p>
    <p id="contextExits" hidden></p>
    <p id="exitDetails"></p>
    <p>仅统计本浏览器已走完的 ScoreCM 参考信号，最多保留 120 笔。两种退出用同一入场价，含报价点差，未计其他费用。未触发保护时沿用常规结果。</p>
+ </details>
+ <details id="historyReview">
+   <summary>Exness 历史回测 · 单独查看</summary>
+   <div class="guideStats">
+    <div><span id="sampleLabel">历史盈利占比</span><b id="sampleRate">—</b></div>
+    <p id="sampleDetail"></p>
+   </div>
+   <p id="guideNote"></p>
    <p id="historyCheck"></p>
  </details>
  <button id="otherGuide" class="link" hidden></button>
@@ -165,14 +181,14 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=322cdad974"></script>
+<script src="chart.js?v=d4ea24859e"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
 <script src="next-candle.js?v=ac3a8aa6e8"></script>
-<script src="trade-engine.js?v=4c597236ad"></script>
+<script src="trade-engine.js?v=f0f2e2f70c"></script>
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=00c09a1751"></script>
+<script src="app.js?v=d863a84f33"></script>
 </body></html>

@@ -160,18 +160,19 @@
  }
  function advance(p,q,now,active){
     if(!p||p.finished)return;
-    if(!active||!fresh(q,now)||q.time-p.last>10||q.time<p.last){
-       if(now-p.last>10||active&&q.time-p.last>10)p.gap=true;
-       if(now>=p.end){p.finished=now;p.reason='已到时限，缺少连续报价'}
-       return;
-    }
+    const usable=active&&fresh(q,now)&&q.time>=p.last;
+    // 报价必须连续。到期后最多再等 10 秒，断档时不以恢复后的价格补算盈亏。
+    if((usable?q.time:now)-p.last>10||now-p.end>10)p.gap=true;
     if(p.gap){
-       if(now>=p.end){p.finished=now;p.reason='跟踪已结束，期间有断线'}
+       if(now>=p.end){p.finished=now;p.reason='已到时限，缺少连续报价';delete p.exit}
        return;
     }
+    if(!usable)return;
     p.last=q.time;
+    if(now>=p.end&&q.time<p.end)return;
     const mark=p.side>0?q.bid:q.ask;
-    const reason=exit(p,q.bid,q.ask,q.time);
+    // 恰好到期仍按触价顺序判定。之后首个报价只用于时限退出，不能追认触价。
+    const reason=q.time>p.end?'到达跟踪时限':exit(p,q.bid,q.ask,q.time);
     if(reason){
       p.reason=reason;p.finished=q.time;p.exit=mark;return;
     }
