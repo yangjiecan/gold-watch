@@ -11,8 +11,8 @@
   const clock = time => new Date((time + 8 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ');
   const color = bar => bar.c >= bar.o ? UP : DOWN;
   // 信号色遵循指标图例，独立于单根蜡烛的涨跌色。
-  const LONG = { label: '做多', edge: '#C83427', fill: 'rgba(239, 63, 42, .36)' };
-  const SHORT = { label: '做空', edge: '#267B24', fill: 'rgba(65, 166, 47, .37)' };
+  const LONG = { direction: '上破', edge: '#AA3B31', fill: 'rgba(224, 79, 62, .16)', tint: '#FCF0EE' };
+  const SHORT = { direction: '下破', edge: '#36733B', fill: 'rgba(65, 151, 69, .16)', tint: '#EDF6EE' };
   const PENDING = '#B27B1A';
   const PREVIEW_RAILS = { upper: '#C9514B', lower: '#4779B4', mid: '#A1ACB5' };
 
@@ -27,9 +27,31 @@
     return low;
   }
 
+  function halfHourTrends(bars) {
+    const halfHours = [];
+    let sum = 0;
+    for (let i = 0; i < bars.length; i++) {
+      const bar = bars[i];
+      const end = bar.t - bar.t % 1800 + 1800;
+      if (i + 1 < bars.length && bars[i + 1].t < end) continue;
+      if (!Number.isFinite(bar.c)) continue;
+      // 用整数比较均线，保留中间价半点，同时避免平价被浮点误差标成顺势。
+      const close = Math.round(bar.c * 1e6);
+      const n = halfHours.length;
+      sum += close;
+      if (n >= 20) sum -= halfHours[n - 20].close;
+      const direction = n >= 19 ? Math.sign(20 * close - sum) : 0;
+      halfHours.push({ end, close, direction });
+    }
+    return halfHours;
+  }
+
   function signalZones(bars, signals) {
     // 信号记录收盘时间，K 线记录开盘时间。只框突破柱之前的五根。
     const byClose = new Map(signals);
+    if (!byClose.size) return [];
+    const halfHours = halfHourTrends(bars);
+    let closedCount = 0;
     const zones = [];
     for (let i = 5; i < bars.length; i++) {
       const time = bars[i].t + 300;
@@ -40,7 +62,11 @@
       const high = Math.max(...prior.map(b => b.h));
       const low = Math.min(...prior.map(b => b.l));
       if (Number.isFinite(high) && Number.isFinite(low) && high > low) {
-        zones.push({ index: i, time, side, high, low, start: time - 1800, end: time - 300 });
+        // 整点或半点可用刚收盘的 M30，其余时刻只能用更早已收盘的桶。
+        while (closedCount < halfHours.length && halfHours[closedCount].end <= time) closedCount++;
+        const trendAligned = halfHours[closedCount - 1]?.direction === side;
+        zones.push({ index: i, time, side, high, low, close: bars[i].c, trendAligned,
+          start: time - 1800, end: time - 300 });
       }
     }
     return zones;
@@ -184,7 +210,8 @@
         const available = this.bars;
         const first = indexAtOrAfter(available, z.start);
         const breakout = indexAtOrAfter(available, z.end);
-        if (available.at(-1).t + 60 < z.time || first === breakout ||
+        const closingMinute = available[indexAtOrAfter(available, z.time - 60)]?.t === z.time - 60;
+        if (available.at(-1).t + 60 < z.time || (!closingMinute && first === breakout) ||
             breakout >= available.length || available[breakout].t >= z.time) return false;
         target = (z.time - available[0].t) / 60 - 1;
       }
@@ -208,11 +235,11 @@
       const result = [];
       if (!bars.length) return result;
       for (const z of this.zones) {
-        if (z.time > cutoff || z.end <= bars[0].t || z.start > bars.at(-1).t) continue;
+        if (z.time > cutoff || z.time <= bars[0].t || z.start > bars.at(-1).t) continue;
         if (!this.projectMinutes) {
           const left = Math.max(0, z.index - firstIndex - 5);
-          const right = z.index - firstIndex;
-          if (right > left) result.push({ ...z, spans: [[left, right, true]] });
+          const confirmSlot = z.index - firstIndex;
+          result.push({ ...z, confirmSlot, spans: confirmSlot > left ? [[left, confirmSlot]] : [] });
           continue;
         }
         // 只在有分钟报价的区段投影；空白分钟保留横轴距离。
@@ -224,9 +251,12 @@
           const first = bars[i].t;
           let last = first;
           while (++i < bars.length && bars[i].t === last + 60 && bars[i].t < z.end) last = bars[i].t;
-          spans.push([(first - startTime) / 60, (last + 60 - startTime) / 60, last + 60 === z.end]);
+          spans.push([(first - startTime) / 60, (last + 60 - startTime) / 60]);
         }
-        if (spans.length) result.push({ ...z, spans });
+        const lastMinute = z.time - 60;
+        const confirmSlot = bars[indexAtOrAfter(bars, lastMinute)]?.t === lastMinute
+          ? (lastMinute - startTime) / 60 : null;
+        if (spans.length || confirmSlot !== null) result.push({ ...z, confirmSlot, spans });
       }
       return result;
     }
@@ -378,8 +408,14 @@
         if (Number.isFinite(b.upper)) channelHigh = Math.max(channelHigh, b.upper);
       }
       for (const z of zones) {
-        min = Math.min(min, z.low);
-        max = Math.max(max, z.high);
+        if (z.spans.length) {
+          min = Math.min(min, z.low);
+          max = Math.max(max, z.high);
+        }
+        if (z.confirmSlot !== null && Number.isFinite(z.close)) {
+          min = Math.min(min, z.close);
+          max = Math.max(max, z.close);
+        }
       }
       if (!bars.length) min = max = this.bars[first].c;
       // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
@@ -442,6 +478,7 @@
         ctx.textAlign = 'center';
         ctx.fillText(price(latest.c), (width + right) / 2, py);
       }
+      this.drawConfirmations();
       if (this.hover) this.drawCrosshair(bars);
     }
 
@@ -502,8 +539,7 @@
         const x = (history ? 53 : 9) + i * (this.preview ? 76 : 65);
         badge(ctx, x, 7, 11, 11, style.fill, 2);
         ctx.fillStyle = style.edge;
-        const direction = i ? '下破' : '上破';
-        const label = this.preview ? '候选' + direction : history ? direction : style.label;
+        const label = (this.preview ? '候选' : '') + style.direction;
         ctx.fillText((i ? '↓ ' : '↑ ') + label, x + 15, 13);
       }
       if (!this.preview && !history && this.layout.right >= 225) {
@@ -521,7 +557,7 @@
         const long = z.side === 1;
         const style = long ? LONG : SHORT;
         const top = y(z.high), bottom = y(z.low);
-        for (const [start, end, arrow] of z.spans) {
+        for (const [start, end] of z.spans) {
           const left = slotX(start) - step / 2;
           const right = slotX(end) - step / 2;
           ctx.fillStyle = style.fill;
@@ -533,19 +569,66 @@
           ctx.globalAlpha = 1;
           const edge = long ? top : bottom;
           segment(ctx, left, edge, right, edge);
-          if (!arrow) continue;
-          // 箭头放在区间真正结束的一侧，不在报价缺口上绘制。
-          const tip = (long ? bottom : top) + z.side * 2;
-          const size = clamp(step * .5, 3, 5);
-          ctx.lineWidth = 2;
-          ctx.lineJoin = ctx.lineCap = 'round';
-          segment(ctx, right, tip, right, tip + z.side * size * 2);
-          ctx.beginPath();
-          ctx.moveTo(right - size, tip + z.side * size);
-          ctx.lineTo(right, tip);
-          ctx.lineTo(right + size, tip + z.side * size);
-          ctx.stroke();
         }
+      }
+      ctx.restore();
+    }
+
+    zoneTitle(z) {
+      const direction = z.side > 0 ? LONG.direction : SHORT.direction;
+      return this.preview ? '候选' + direction : direction + '确认';
+    }
+
+    drawConfirmations() {
+      const { ctx } = this;
+      const { left, right, top, bottom, slotX, y, zones } = this.layout;
+      const placed = [];
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      // 先排最近的确认。密集区仍保留每个收盘价圆点，移到对应蜡烛可读完整说明。
+      for (let i = zones.length - 1; i >= 0; i--) {
+        const z = zones[i];
+        if (z.confirmSlot === null || !Number.isFinite(z.close)) continue;
+        const px = slotX(z.confirmSlot), py = y(z.close);
+        const style = z.side > 0 ? LONG : SHORT;
+        const title = this.zoneTitle(z);
+        const aligned = !this.preview && z.trendAligned;
+        ctx.font = '600 11px ' + FONT;
+        const width = Math.ceil(Math.max(ctx.measureText(title).width,
+          aligned ? ctx.measureText('30分钟顺势').width : 0)) + 14;
+        const height = aligned ? 33 : 19;
+        const bx = clamp(px - width / 2, left + 2, right - width - 2);
+        for (const lift of [10, 32, 54]) {
+          for (const side of [z.side, -z.side]) {
+            const by = side > 0 ? py - lift - height : py + lift;
+            if (by < top + 1 || by + height > bottom - 1) continue;
+            if (placed.some(b => bx < b.x + b.w + 2 && bx + width + 2 > b.x &&
+                by < b.y + b.h + 2 && by + height + 2 > b.y)) continue;
+            const box = { x: bx, y: by, w: width, h: height };
+            z.labelBox = box;
+            placed.push(box);
+            ctx.strokeStyle = style.edge;
+            ctx.lineWidth = 1;
+            segment(ctx, px, py, px, side > 0 ? by + height : by);
+            badge(ctx, bx, by, width, height, style.tint);
+            ctx.fillStyle = style.edge;
+            ctx.fillText(title, bx + width / 2, by + 9.5);
+            if (aligned) {
+              ctx.font = '10px ' + FONT;
+              ctx.fillText('30分钟顺势', bx + width / 2, by + 24);
+            }
+            break;
+          }
+          if (z.labelBox) break;
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
+        ctx.fillStyle = style.edge;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -622,7 +705,11 @@
       const { ctx, hover, width } = this;
       const { left, right, top, bottom, length, step, min, max, x, y, zones, startTime } = this.layout;
       if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
-      const slot = clamp(Math.floor((hover.x - left) / step), 0, length - 1);
+      const labelled = zones.findLast(z => {
+        const b = z.labelBox;
+        return b && hover.x >= b.x && hover.x <= b.x + b.w && hover.y >= b.y && hover.y <= b.y + b.h;
+      });
+      const slot = labelled?.confirmSlot ?? clamp(Math.floor((hover.x - left) / step), 0, length - 1);
       const time = startTime + slot * this.periodSeconds;
       const index = this.periodSeconds === 60 ? indexAtOrAfter(bars, time) : slot;
       const b = bars[index];
@@ -644,35 +731,31 @@
       ctx.fillText(price(value), (right + width) / 2, py);
       ctx.fillText(clock(b.t), tx, bottom + 14);
       if (bottom - top < 115 || right < 138) return;
-      const zone = zones.findLast(z => b.t >= z.start && b.t < z.end &&
+      const zone = labelled || zones.find(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const tipWidth = zone && this.historyMarkers ? Math.min(156, right - 12) : 128;
+      const tipWidth = zone ? Math.min(164, right - 12) : 128;
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
       if (!zone) {
         rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
-      } else if (this.preview || this.historyMarkers) {
-        const label = (this.historyMarkers ? '5 分钟' : '') + (this.preview ? '候选' : '');
-        rows = [
-          [label + (zone.side > 0 ? '上破时间' : '下破时间'), clock(zone.time).slice(6)],
-          ['五根最高', zone.high.toFixed(3)], ['五根最低', zone.low.toFixed(3)]
-        ];
       } else {
         rows = [
-          [(zone.side > 0 ? LONG : SHORT).label + '确认', clock(zone.time).slice(6)],
-          ['参考入场', (zone.side > 0 ? zone.high : zone.low).toFixed(3)],
-          ['参考止损', (zone.side > 0 ? zone.low : zone.high).toFixed(3)]
+          [this.zoneTitle(zone), clock(zone.time).slice(6)],
+          ['收盘价', zone.close.toFixed(3)],
+          ['五根最高', zone.high.toFixed(3)], ['五根最低', zone.low.toFixed(3)]
         ];
+        if (!this.preview && zone.trendAligned) rows.push(['走势', '30分钟顺势']);
       }
-      badge(ctx, bx, top + 6, tipWidth, 13 + rows.length * 22, 'rgba(30, 44, 56, 0.94)', 7);
+      const rowHeight = Math.min(22, (bottom - top - 20) / rows.length);
+      badge(ctx, bx, top + 6, tipWidth, 13 + rows.length * rowHeight, 'rgba(30, 44, 56, 0.94)', 7);
       ctx.font = '12px ' + FONT;
       for (const [i, [title, detail]] of rows.entries()) {
         ctx.fillStyle = '#C6D1DA';
         ctx.textAlign = 'left';
-        ctx.fillText(title, bx + 9, top + 23 + i * 22);
+        ctx.fillText(title, bx + 9, top + 23 + i * rowHeight);
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'right';
-        ctx.fillText(detail, bx + tipWidth - 9, top + 23 + i * 22);
+        ctx.fillText(detail, bx + tipWidth - 9, top + 23 + i * rowHeight);
       }
     }
   };
