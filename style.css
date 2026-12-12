@@ -26,7 +26,9 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 #nextCandleCard p:empty{display:none}
 #contextHelp{font-size:12px;color:#865a18}
 .contextPair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 8px}
-.contextPair>div{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:4px;row-gap:4px;border:1px solid var(--border);background:#fbfcfd;border-radius:9px;padding:9px 10px;color:var(--sub);font-size:12px}
+.contextPair>button[aria-pressed=true],.contextPair>button:hover{border-color:#c89f50;background:#fffbf2}
+.contextPair>button span::after{content:" ↗";color:var(--gold);font-size:11px}
+.contextPair>button{min-width:0;text-align:left;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:4px;row-gap:4px;border:1px solid var(--border);background:#fbfcfd;border-radius:9px;padding:9px 10px;color:var(--sub);font-size:12px}
 .contextPair b{justify-self:end;font-size:14px;color:var(--ctx-color,var(--sub))}
 .contextPair [data-side="1"]{--ctx-color:#a44131}
 .contextPair [data-side="-1"]{--ctx-color:#317343}
@@ -37,7 +39,7 @@ main.wrap{margin-top:24px;margin-bottom:25px}.dashboard{display:grid;grid-templa
 #contextHint{border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px}
 #contextWarning{padding:9px 12px;border-left:3px solid #b97927;background:#fff8e9;color:#815116;line-height:1.6;margin:9px 0}
 #contextExits{white-space:pre-line}
-@media(max-width:370px){.contextPair>div{padding:8px}.contextPair b{font-size:12px}.contextPair{gap:6px}}
+@media(max-width:370px){.contextPair>button{padding:8px}.contextPair b{font-size:12px}.contextPair{gap:6px}}
 @media(max-width:550px){header .bar nav{gap:clamp(9px,4vw,23px)}}
 header .ordersLink{align-self:center;white-space:nowrap;font-weight:600;color:#895d16;text-decoration:none}
 header .ordersLink:hover{text-decoration:underline;text-underline-offset:4px}
@@ -56,6 +58,20 @@ header .ordersLink:hover{text-decoration:underline;text-underline-offset:4px}
 .refFields input,.refFields select{min-width:0;width:100%;border-radius:6px;border:1px solid var(--border);padding:5px 8px}
 #refFile{max-width:100%;margin:10px 0}
 #refReport{font-size:13px;line-height:1.65;white-space:pre-line;color:var(--ink)}
+.chartCard .period{flex-wrap:wrap;row-gap:5px}
+#higherMA{color:var(--sub);font-weight:550;gap:5px;padding:5px 7px;border-radius:6px}
+#higherMA::before{content:"";width:14px;height:2px;background:currentColor}
+#higherMA[aria-pressed=true]{color:var(--gold);background:#fbf5e7}
+#higherStatus{color:#825b1a}
+#chartLevels.higherView>div{display:none}
+#higherLevels{display:flex;gap:4px 14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#higherLevels>span{white-space:nowrap}
+#higherMean{color:var(--gold)}
+@media(max-width:550px){
+ .chartCard .chartPeriods button{padding:6px 7px}
+ .chartCard .period{gap:5px}
+ #higherLevels{gap:4px 9px}
+}
 .chartPeriods{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:#f1f3f4;white-space:nowrap}
 .chartPeriods button{padding:4px 9px;border-radius:6px;font-weight:550;color:var(--sub)}
 .chartPeriods button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 3px #23324026}

@@ -20,19 +20,63 @@
    }
    return a;
  }
+ // 走势与指标共用同一套时间边界。任何一根子线缺失时都不能拼成完整蜡烛。
+ function combine(bars,first,last,start) {
+   let h=-Infinity,l=Infinity;
+   for(let i=first;i<=last;i++){
+     const b=bars[i];
+     if(!valid(b)||b.t!==start+(i-first)*step)return null;
+     h=Math.max(h,b.h);l=Math.min(l,b.l);
+   }
+   return {t:start,o:bars[first].o,h,l,c:bars[last].c};
+ }
+ // 仅供图表。实时必须明确传入此刻的 M5 快照，回放只允许使用游标前已收盘的子线。
+ function candles(rows,period,asOf,{liveBar=null,replay=false}={}){
+   if(!Array.isArray(rows)||![1800,3600].includes(period)||!Number.isFinite(asOf)||asOf<=0)return [];
+   const current=Math.floor(asOf/period)*period,slot=Math.floor(asOf/step)*step;
+   const groups=new Map();
+   let source=null;
+   function accept(b){
+     if(b.source&&source&&source!==b.source)return false;
+     if(b.source)source=b.source;
+     const start=Math.floor(b.t/period)*period;
+     if(!groups.has(start))groups.set(start,[]);
+     groups.get(start).push(b);
+     return true;
+   }
+   for(const b of rows){
+     if(!Number.isSafeInteger(b?.t)||b.t<=0||b.t%step!==0||b.t+step>asOf)continue;
+     if(!accept(b))return [];
+   }
+   const live=!replay&&liveBar?.t===slot&&liveBar.observedAt===asOf;
+   if(live&&!accept({...liveBar,isOpen:false}))return [];
+   const out=[],closes=[];
+   for(const [start,parts] of groups){
+     const forming=start===current;
+     if(forming&&!live&&!replay)continue;
+     const expected=forming?(slot-start)/step+Number(live):period/step;
+     if(!expected||parts.length!==expected)continue;
+     const bar=combine(parts,0,parts.length-1,start);
+     if(!bar)continue;
+     if(out.length&&start<=out.at(-1).t)return [];
+     if(!forming){
+       closes.push(bar.c);
+       if(closes.length>20)closes.shift();
+     }
+     const ma20=!forming&&closes.length===20?closes.reduce((a,b)=>a+b,0)/20:null;
+     out.push({...bar,forming,ma20,observedAt:forming?(live?asOf:slot):start+period});
+   }
+   return out;
+ }
  function build(bars,period){
    const size=period/step,group=[],byEnd=new Map();
    for(let i=size-1;i<bars.length;i++){
      const end=bars[i].t+step;
      if(end%period!==0)continue;
      const first=i-size+1;
-     let high=-Infinity,low=Infinity,full=true;
-     for(let j=first;j<=i;j++){
-       const b=bars[j];
-       if(!valid(b)||b.t!==end-(i-j+1)*step){full=false;break}
-       high=Math.max(high,b.h);low=Math.min(low,b.l);
-     }
-     if(!full)continue;
+     const combined=combine(bars,first,i,end-period);
+     if(!combined)continue;
+     const {h:high,l:low}=combined;
      const close=bars[i].c,prior=group.at(-1)?.close??close;
      group.push({close,first,tr:Math.max(high,prior)-Math.min(low,prior)});
      const n=group.length;
@@ -111,5 +155,5 @@
    if(p.halfHourAt&&(!p.pullbackAt||p.halfHourAt<=p.pullbackAt))return p.halfHourPrice;
    return p.pullbackPrice??p.exit;
  }
- root.GoldContext=Object.freeze({series,classify,checkExit,firstExit});
+ root.GoldContext=Object.freeze({series,candles,classify,checkExit,firstExit});
 })(typeof window==='undefined'?globalThis:window);

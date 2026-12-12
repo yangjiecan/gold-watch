@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=ee4fc9e474">
+<link rel="stylesheet" href="style.css?v=afee3b408f">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -39,7 +39,9 @@
   <div class="metadata"><span id="quotedetail">美元 / 盎司</span><span id="stamp"></span></div>
  </div>
  <div class="tools">
-  <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button></div><button class="toggle" id="bands" aria-pressed="true"><span data-i="layers"></span>价格通道</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
+  <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button><button type="button" data-seconds="1800" aria-pressed="false">30 分钟</button><button type="button" data-seconds="3600" aria-pressed="false">1 小时</button></div>
+   <button type="button" id="higherMA" aria-pressed="true" aria-controls="chart" title="显示或隐藏最近 20 根已收盘 K 线的均价" hidden>MA20</button>
+   <button class="toggle" id="bands" aria-label="价格通道" aria-pressed="true"><span data-i="layers"></span>价格通道</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
   <div class="chartViewTools">
    <div class="range" role="group" aria-label="图表时间范围"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button></div>
    <div class="chartActions" role="group" aria-label="图表视图">
@@ -53,8 +55,13 @@
  <div id="tradeStrip" hidden><strong id="stripAction"></strong><span id="stripTip"></span><time id="stripClock"></time></div>
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
- <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
- <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span><span id="countdown"></span></div>
+ <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><span id="higherStatus" hidden></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
+ <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span>
+  <span id="higherLevels" hidden>
+   <span>开 <b id="higherOpen">—</b></span><span>高 <b id="higherHigh">—</b></span>
+   <span>低 <b id="higherLow">—</b></span><span><span id="higherCloseLabel">收</span> <b id="higherClose">—</b></span>
+   <span id="higherMean">MA20 <b id="higherAverage">—</b></span>
+  </span><span id="countdown"></span></div>
 </section>
 <section id="orderCheck" class="card" aria-labelledby="checkTitle" hidden>
  <div class="row guideHead">
@@ -110,8 +117,8 @@
  <section id="nextCandleCard" class="card" hidden>
   <div class="row contextHead"><h2>大周期走势</h2><button type="button" class="link" id="contextHelp" aria-haspopup="dialog">查看依据</button></div>
   <div class="contextPair">
-   <div id="context30"><span>30 分钟</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></div>
-   <div id="context60"><span>1 小时</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></div>
+   <button type="button" data-context-period="1800" aria-controls="chart" aria-pressed="false" title="在主图查看30 分钟 K 线" id="context30"><span>30 分钟</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></button>
+   <button type="button" data-context-period="3600" aria-controls="chart" aria-pressed="false" title="在主图查看1 小时 K 线" id="context60"><span>1 小时</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></button>
   </div>
   <p id="contextHint">等大周期收盘后核对方向。</p>
   <div class="row"><h2 id="forecastTitle">5 分钟方向</h2><span class="experimentLabel" id="forecastSource">实验预测</span></div>
@@ -149,14 +156,14 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=9c98a2a476"></script>
+<script src="chart.js?v=59db5a24c2"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
 <script src="next-candle.js?v=1065deaf0d"></script>
 <script src="trade-engine.js?v=4c597236ad"></script>
-<script src="market-context.js?v=11cb410379"></script>
+<script src="market-context.js?v=bac5bf160b"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=0141039d9b"></script>
+<script src="app.js?v=8349b26c03"></script>
 </body></html>

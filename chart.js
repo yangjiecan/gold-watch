@@ -16,6 +16,8 @@
   const SHORT = { direction: '下破', edge: '#36733B', fill: 'rgba(65, 151, 69, .16)', tint: '#EDF6EE' };
   const INVALID = { edge: '#87929C', fill: 'rgba(112, 125, 138, .035)', tint: '#F0F3F5' };
   const PENDING = '#B27B1A';
+  const MA20 = '#B47A18';
+  const hasMA = bar => !bar.forming && Number.isFinite(bar.ma20);
   const PREVIEW_RAILS = { upper: '#C9514B', lower: '#4779B4', mid: '#A1ACB5' };
 
   function indexAtOrAfter(bars, time) {
@@ -176,7 +178,8 @@
     }
 
     setData(bars, alerts, count, options = {}) {
-      const period = options.periodSeconds === 60 ? 60 : 300;
+      const period = [60, 300, 1800, 3600].includes(options.periodSeconds) ? options.periodSeconds : 300;
+      const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
       const changedPeriod = this.periodSeconds !== period;
       let anchor = null;
       if (!changedPeriod && this.offset && this.bars.length) {
@@ -184,21 +187,24 @@
           this.bars[this.bars.length - 1 - this.offset]?.t;
       }
       this.periodSeconds = period;
+      this.higher = period >= 1800;
       this.reference = options.reference === true;
-      this.preview = options.preview === true;
-      this.bars = bars || [];
-      const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
-      this.nativeZones = Array.isArray(options.nativeZones) && !this.preview
+      this.preview = !this.higher && options.preview === true;
+      // 大周期只接受已收盘的历史柱与当下明确标为形成中的快照，不提前展示最终四价。
+      this.bars = this.higher ? (bars || []).filter(b => b.t <= asOf && (b.t + period <= asOf || b.forming)) : bars || [];
+      this.showMA = this.higher && options.showMA !== false;
+      this.nativeZones = !this.higher && Array.isArray(options.nativeZones) && !this.preview
         ? nativeSignals(this.bars, options.nativeZones, period, asOf) : null;
       this.projectMinutes = !this.nativeZones && period === 60 && Array.isArray(options.zoneBars);
       this.historyMarkers = this.reference || this.projectMinutes;
       this.alerts = period === 300 && !this.preview && !this.reference ? alerts || [] : [];
       const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
-      if (!this.nativeZones) this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
+      if (this.higher) this.zones = [];
+      else if (!this.nativeZones) this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
       this.setGuides(options.timing, options.position, asOf, false);
-      this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
-      const next = Math.max(1, Math.floor(count) || 96);
+      this.showBands = !this.higher && (period === 60 ? options.showBands === true : options.showBands !== false);
       const fitAll = options.fitAll === true;
+      const next = this.higher && fitAll ? Math.max(1, this.bars.length) : Math.max(1, Math.floor(count) || 96);
       const previousCount = this.count;
       const changedRange = fitAll !== this.fitAll || (!fitAll && previousCount !== next);
       this.count = next;
@@ -214,7 +220,8 @@
         if (period === 60) {
           this.offset = clamp(Math.round((this.bars.at(-1).t - anchor) / period), 0, this.maxOffset());
         } else {
-          const index = this.bars.findIndex(b => b.t === anchor);
+          let index = this.bars.findIndex(b => b.t === anchor);
+          if (this.higher && index < 0) index = Math.max(0, indexAtOrAfter(this.bars, anchor) - 1);
           this.offset = index < 0 ? 0 : Math.min(this.maxOffset(), this.bars.length - 1 - index);
         }
         if (this.drag) this.drag.offset += this.offset - previousOffset;
@@ -233,7 +240,7 @@
       this.asOf = asOf;
       if (timing && (this.nativeZones || timing.period != null) && timing.period !== this.periodSeconds) timing = null;
       if (position && (this.nativeZones || position.period != null) && position.period !== this.periodSeconds) position = null;
-      const live = !this.reference && !this.preview && Number.isFinite(asOf) && this.bars.length;
+      const live = !this.higher && !this.reference && !this.preview && Number.isFinite(asOf) && this.bars.length;
       const zone = this.zones.at(-1);
       const current = live && timing && zone && zone.time === timing.zoneTime &&
         timing.side === zone.side && zone.time <= asOf;
@@ -276,7 +283,7 @@
     zoomLimits() {
       const total = this.totalSlots();
       const visible = Math.min(this.span, total);
-      return { canZoomIn: visible > 12, canZoomOut: visible < total };
+      return { canZoomIn: visible > (this.higher ? 6 : 12), canZoomOut: visible < total };
     }
 
     zoomBy(factor, anchor = 1) {
@@ -287,7 +294,7 @@
       if (factor < 1 ? !canZoomIn : !canZoomOut) return;
       const rounded = Math.round(length * factor);
       const next = factor < 1 ? Math.min(length - 1, rounded) : Math.max(length + 1, rounded);
-      this.span = clamp(next, Math.min(12, total), total);
+      this.span = clamp(next, Math.min(this.higher ? 6 : 12, total), total);
       this.wheelPixels = 0;
       const fraction = Number.isFinite(anchor) ? clamp(anchor, 0, 1) : 1;
       this.offset = clamp(this.offset + Math.round((length - this.span) * (1 - fraction)), 0, this.maxOffset());
@@ -516,7 +523,7 @@
       const endSlot = this.totalSlots() - this.offset;
       const length = Math.min(this.span, endSlot);
       // M1 横轴按实际经过的分钟数留白，十字线不会从空缺中借用旁边的价格。
-      const startTime = this.bars[0].t + (endSlot - length) * this.periodSeconds;
+      const startTime = this.higher ? this.bars[endSlot-length].t : this.bars[0].t + (endSlot - length) * this.periodSeconds;
       const first = minuteView ? indexAtOrAfter(this.bars, startTime) : endSlot - length;
       const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
       const bars = this.bars.slice(first, end);
@@ -532,6 +539,10 @@
       for (const b of bars) {
         min = Math.min(min, b.l);
         max = Math.max(max, b.h);
+        if (this.showMA && hasMA(b)) {
+          min = Math.min(min, b.ma20);
+          max = Math.max(max, b.ma20);
+        }
         if (!this.showBands) continue;
         if (Number.isFinite(b.lower)) channelLow = Math.min(channelLow, b.lower);
         if (Number.isFinite(b.upper)) channelHigh = Math.max(channelHigh, b.upper);
@@ -587,18 +598,29 @@
       ctx.rect(left, top, right - left, bottom - top);
       ctx.clip();
       if (this.showBands) this.drawChannel(bars);
-      this.drawZones();
+      if (!this.higher) this.drawZones();
       const body = clamp(step * 0.68, 1, 20);
       ctx.lineWidth = Math.min(1.3, body);
       bars.forEach((bar, i) => {
         const cx = x(i);
         ctx.fillStyle = ctx.strokeStyle = color(bar);
         segment(ctx, cx, y(bar.h), cx, y(bar.l));
-        ctx.fillRect(cx - body / 2, y(Math.max(bar.o, bar.c)), body, Math.max(1, Math.abs(y(bar.c) - y(bar.o))));
+        const bodyY = y(Math.max(bar.o, bar.c));
+        const bodyH = Math.max(1, Math.abs(y(bar.c) - y(bar.o)));
+        if (this.higher && bar.forming) {
+          ctx.save();
+          ctx.globalAlpha = .22;
+          ctx.fillRect(cx - body / 2, bodyY, body, bodyH);
+          ctx.globalAlpha = 1;
+          ctx.setLineDash([3, 2]);
+          ctx.strokeRect(cx - body / 2, bodyY, body, bodyH);
+          ctx.restore();
+        } else ctx.fillRect(cx - body / 2, bodyY, body, bodyH);
       });
-      this.drawAlerts(bars);
+      if (this.showMA) this.drawMA(bars);
+      if (!this.higher) this.drawAlerts(bars);
       ctx.restore();
-      if (top) this.drawLegend();
+      if (top) this.drawLegend(bars);
       if (!this.offset) {
         const latest = bars.at(-1);
         const py = y(latest.c);
@@ -611,6 +633,11 @@
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.fillText(price(latest.c), (width + right) / 2, py);
+      }
+      if (this.higher) {
+        this.layout.markers = [];
+        if (this.hover) this.drawCrosshair(bars);
+        return;
       }
       const occupied = [];
       const guides = !this.offset && this.guideLines.length;
@@ -652,7 +679,9 @@
         ctx.fillText(time.endsWith('00:00') ? time.slice(0, 5) : time.slice(6), px, bottom + 15);
         last = px;
       };
-      if (this.periodSeconds === 60) {
+      if (this.higher) {
+        this.drawHigherAxis(bars, every);
+      } else if (this.periodSeconds === 60) {
         const firstTick = (every - (startTime / 60) % every) % every;
         for (let i = firstTick; i < length; i += every) tickAt(i, startTime + i * 60);
       } else {
@@ -664,11 +693,94 @@
       segment(ctx, right, top, right, bottom);
     }
 
-    drawLegend() {
+    drawHigherAxis(bars, every) {
+      const { ctx, periodSeconds: period } = this;
+      const { left, right, top, bottom, x, step } = this.layout;
+      const taken = [];
+      const tick = (i, label) => {
+        const px = x(i);
+        const tx = clamp(px, left + 17, right - 18);
+        if (taken.some(t => Math.abs(t - tx) < 52)) return;
+        taken.push(tx);
+        segment(ctx, px, top, px, bottom);
+        ctx.fillText(label, tx, bottom + 15);
+      };
+      // 休市与缺报都压缩为相邻柱位。优先保留跨日日期，再填充北京时间。
+      const times = bars.map(bar => clock(bar.t));
+      const breaks = [];
+      for (let i = 1; i < bars.length; i++) {
+        const gap = bars[i].t - bars[i-1].t !== period;
+        if (gap) breaks.push(x(i) - step / 2);
+        if (times[i].slice(0,5) !== times[i-1].slice(0,5)) tick(i, times[i].slice(0,5));
+      }
+      bars.forEach((bar,i) => {
+        if (i === 0 || Math.floor((bar.t + 28800) / period) % every === 0) tick(i, times[i].slice(6));
+      });
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#9DA9B4';
+      ctx.fillStyle = '#627180';
+      let last = -Infinity;
+      for (const px of breaks) {
+        segment(ctx, px, top + 13, px, bottom);
+        const tx = clamp(px, left + 12, right - 12);
+        if (tx - last >= 35) {
+          ctx.fillText('断档', tx, top + 6);
+          last = tx;
+        }
+      }
+      ctx.restore();
+    }
+
+    drawMA(bars) {
+      const { ctx, periodSeconds: period } = this;
+      const { x, y } = this.layout;
+      ctx.save();
+      ctx.strokeStyle = ctx.fillStyle = MA20;
+      ctx.lineWidth = 1.7;
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([]);
+      let i = 0;
+      while (i < bars.length) {
+        if (!hasMA(bars[i])) { i++; continue; }
+        const start = i++;
+        ctx.beginPath();
+        ctx.moveTo(x(start), y(bars[start].ma20));
+        while (i < bars.length && hasMA(bars[i]) && bars[i].t === bars[i-1].t + period) {
+          ctx.lineTo(x(i), y(bars[i].ma20));
+          i++;
+        }
+        if (i > start + 1) ctx.stroke();
+        else {
+          ctx.arc(x(start), y(bars[start].ma20), 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    drawLegend(bars) {
       const { ctx } = this;
       ctx.save();
       ctx.textAlign = 'left';
       ctx.font = '500 12px ' + FONT;
+      if (this.higher) {
+        ctx.fillStyle = ink;
+        ctx.fillText(this.periodSeconds === 1800 ? '30 分钟' : '1 小时', 9, 13);
+        if (this.showMA) {
+          ctx.strokeStyle = ctx.fillStyle = MA20;
+          ctx.lineWidth = 2;
+          segment(ctx, 67, 13, 83, 13);
+          ctx.fillText('MA20', 89, 13);
+        }
+        if (bars.at(-1)?.forming) {
+          ctx.fillStyle = MUTED;
+          ctx.textAlign = 'right';
+          ctx.fillText('形成中', this.layout.right - 5, 13);
+        }
+        ctx.restore();
+        return;
+      }
       const history = this.historyMarkers || !!this.nativeZones;
       if (history) {
         ctx.fillStyle = MUTED;
@@ -942,10 +1054,15 @@
       if (bottom - top < 115 || right < 138) return;
       const zone = labelled || markers.findLast(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const tipWidth = zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
+      const tipWidth = this.higher ? Math.min(181, right - 12) : zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
-      if (!zone) {
+      if (this.higher) {
+        rows = [['北京时间', clock(b.t)], ['状态', b.forming ? '形成中' : '已收盘'],
+          ['开盘', b.o.toFixed(3)], ['最高', b.h.toFixed(3)], ['最低', b.l.toFixed(3)],
+          [b.forming ? '最新价' : '收盘', b.c.toFixed(3)]];
+        if (this.showMA && hasMA(b)) rows.push(['MA20', b.ma20.toFixed(3)]);
+      } else if (!zone) {
         rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
       } else if (zone.period) {
         const state = {watch: '观察中', confirmed: '已收回确认', invalid: '已失效'};
