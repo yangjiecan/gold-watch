@@ -140,6 +140,7 @@
       const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
       const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
       this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
+      this.setGuides(options.timing, options.position, asOf, false);
       this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
       const fitAll = options.fitAll === true;
@@ -164,6 +165,37 @@
         if (this.drag) this.drag.offset += this.offset - previousOffset;
       }
       this.draw();
+    }
+
+    setGuides(timing, position, asOf = this.asOf, redraw = true) {
+      this.asOf = asOf;
+      const live = !this.reference && !this.preview && Number.isFinite(asOf) && this.bars.length;
+      const zone = this.zones.at(-1);
+      const current = live && timing && zone && zone.time === timing.zoneTime &&
+        timing.side === zone.side && zone.time <= asOf;
+      const watching = current && ['watch', 'touched'].includes(timing.stage) &&
+        asOf < timing.deadline && Number.isFinite(timing.level) && timing.level > 0;
+      const ready = current && timing.stage === 'ready' && timing.confirmedAt > zone.time &&
+        timing.confirmedAt <= asOf && timing.confirmedAt % 60 === 0 &&
+        Number.isFinite(timing.confirmPrice) && timing.confirmPrice > 0;
+      const plan = live && position && Number.isFinite(position.start) && position.start <= asOf && Math.abs(position.side) === 1 &&
+        Number.isFinite(position.entry) && position.entry > 0 ? position : null;
+      const lines = [];
+      if (plan) {
+        lines.push({ name: '参考', value: plan.entry, color: '#405F82' });
+        if (Number.isFinite(plan.stop) && plan.stop > 0) lines.push({ name: '止损', value: plan.stop, color: '#AC4239' });
+        if (Number.isFinite(plan.take) && plan.take > 0) lines.push({ name: '止盈', value: plan.take, color: '#13795D' });
+      } else if (watching) {
+        lines.push({ name: '回调', value: timing.level, color: '#966213' });
+      }
+      const marker = ready ? { side: zone.side, time: timing.confirmedAt, close: timing.confirmPrice,
+        high: zone.high, low: zone.low, trendAligned: zone.trendAligned, pullback: true } : null;
+      const key = JSON.stringify([lines, marker]);
+      if (this.guideKey === key) return;
+      this.guideKey = key;
+      this.guideLines = lines;
+      this.entryMarker = marker;
+      if (redraw) this.draw();
     }
 
     totalSlots() {
@@ -482,7 +514,8 @@
         ctx.textAlign = 'center';
         ctx.fillText(price(latest.c), (width + right) / 2, py);
       }
-      this.drawConfirmations();
+      const occupied = this.drawConfirmations(bars);
+      if (!this.offset && this.guideLines.length) this.drawGuideLines(occupied);
       if (this.hover) this.drawCrosshair(bars);
     }
 
@@ -579,25 +612,40 @@
     }
 
     zoneTitle(z) {
+      if (z.pullback) return z.side > 0 ? '多头确认' : '空头确认';
       const direction = z.side > 0 ? LONG.direction : SHORT.direction;
       return this.preview ? '候选' + direction : direction + '确认';
     }
 
-    drawConfirmations() {
+    drawConfirmations(bars) {
       const { ctx } = this;
-      const { left, right, top, bottom, slotX, y, zones } = this.layout;
+      const { left, right, top, bottom, slotX, y, zones, startTime } = this.layout;
       const placed = [];
+      let markers = zones;
+      if (!this.offset && this.entryMarker) {
+        // 收盘时刻归前一根。M1 遇缺口时，绝不能把确认挪到相邻蜡烛。
+        const at = this.entryMarker.time;
+        const open = Math.floor((at - 1) / this.periodSeconds) * this.periodSeconds;
+        const index = indexAtOrAfter(bars, open);
+        const bar = bars[index];
+        if (bar?.t === open && !bar.sampledOnly && !bar.partialStart) {
+          const confirmSlot = this.periodSeconds === 60 ? (open - startTime) / 60 : index;
+          this.layout.pullback = { ...this.entryMarker, confirmSlot };
+          markers = [...zones, this.layout.pullback];
+        }
+      }
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       // 先排最近的确认。密集区仍保留每个收盘价圆点，移到对应蜡烛可读完整说明。
-      for (let i = zones.length - 1; i >= 0; i--) {
-        const z = zones[i];
+      for (let i = markers.length - 1; i >= 0; i--) {
+        const z = markers[i];
         if (z.confirmSlot === null || !Number.isFinite(z.close)) continue;
         const px = slotX(z.confirmSlot), py = y(z.close);
+        if (py < top || py > bottom) continue;
         const style = z.side > 0 ? LONG : SHORT;
         const title = this.zoneTitle(z);
-        const aligned = !this.preview && z.trendAligned;
+        const aligned = !this.preview && !z.pullback && z.trendAligned;
         ctx.font = '600 11px ' + FONT;
         const width = Math.ceil(Math.max(ctx.measureText(title).width,
           aligned ? ctx.measureText('30分钟顺势').width : 0)) + 14;
@@ -615,8 +663,8 @@
             ctx.strokeStyle = style.edge;
             ctx.lineWidth = 1;
             segment(ctx, px, py, px, side > 0 ? by + height : by);
-            badge(ctx, bx, by, width, height, style.tint);
-            ctx.fillStyle = style.edge;
+            badge(ctx, bx, by, width, height, z.pullback ? style.edge : style.tint);
+            ctx.fillStyle = z.pullback ? '#FFFFFF' : style.edge;
             ctx.fillText(title, bx + width / 2, by + 9.5);
             if (aligned) {
               ctx.font = '10px ' + FONT;
@@ -633,6 +681,48 @@
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 1;
         ctx.stroke();
+      }
+      ctx.restore();
+      return placed;
+    }
+
+    drawGuideLines(occupied) {
+      const { ctx } = this;
+      const { left, right, top, bottom, y, slotX, length, step } = this.layout;
+      if (right - left < 105 || bottom - top < 62) return;
+      ctx.save();
+      ctx.font = '600 11px ' + FONT;
+      ctx.textAlign = 'center';
+      const height = 18;
+      // 让开最右侧蜡烛及当前价，避免行情变化时通过缩窄横轴为价签腾位置。
+      const lastBodyLeft = slotX(length - 1) - Math.min(10, step * .34) - 6;
+      occupied.push({ x: left, y: y(this.bars.at(-1).c) - 4, w: right - left, h: 8 });
+      for (const { name, value, color } of this.guideLines) {
+        const rawY = y(value);
+        const visible = rawY >= top && rawY <= bottom;
+        const title = (visible ? '' : rawY < top ? '↑ ' : '↓ ') + name + ' ' + value.toFixed(3);
+        const width = Math.ceil(ctx.measureText(title).width) + 12;
+        const x = Math.max(left + 2, Math.min(right - width - 5, lastBodyLeft - width));
+        const desired = clamp(rawY, top + 10, bottom - 10);
+        let cy = desired;
+        const free = v => v >= top + 10 && v <= bottom - 10 && !occupied.some(b =>
+          x < b.x + b.w + 2 && x + width + 2 > b.x && v - 10 < b.y + b.h && v + 10 > b.y);
+        for (let shift = 19; !free(cy) && shift <= bottom - top; shift += 19) {
+          cy = free(desired - shift) ? desired - shift : desired + shift;
+        }
+        if (!free(cy)) continue;
+        if (visible) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 4]);
+          segment(ctx, left, rawY, right - 1, rawY);
+          ctx.setLineDash([]);
+          if (cy !== rawY) segment(ctx, x + width + 5, rawY, x + width, cy);
+        }
+        occupied.push({ x, y: cy - height / 2, w: width, h: height });
+        badge(ctx, x, cy - height / 2, width, height, color, 4);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(title, x + width / 2, cy);
       }
       ctx.restore();
     }
@@ -709,7 +799,8 @@
       const { ctx, hover, width } = this;
       const { left, right, top, bottom, length, step, min, max, x, y, zones, startTime } = this.layout;
       if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
-      const labelled = zones.findLast(z => {
+      const markers = this.layout.pullback ? [...zones, this.layout.pullback] : zones;
+      const labelled = markers.findLast(z => {
         const b = z.labelBox;
         return b && hover.x >= b.x && hover.x <= b.x + b.w && hover.y >= b.y && hover.y <= b.y + b.h;
       });
@@ -735,7 +826,7 @@
       ctx.fillText(price(value), (right + width) / 2, py);
       ctx.fillText(clock(b.t), tx, bottom + 14);
       if (bottom - top < 115 || right < 138) return;
-      const zone = labelled || zones.find(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
+      const zone = labelled || markers.findLast(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
       const tipWidth = zone ? Math.min(164, right - 12) : 128;
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;

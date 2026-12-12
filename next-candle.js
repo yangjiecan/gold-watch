@@ -1,4 +1,4 @@
-// 只用已收盘 M5 推算下一根尚未开盘的 K 线。报价和 K 线由同一行情源的调用方传入。
+// 只用已收盘 M5 推算当前或下一根 K 线。报价和 K 线由同一行情源的调用方传入。
 window.GoldNextCandle = (() => {
   const period = 300, neighbors = 40, validationSize = 80;
 
@@ -40,11 +40,12 @@ window.GoldNextCandle = (() => {
       side:direction(up,down,flat),baseline:direction(prior[2],prior[0],prior[1])};
   }
 
-  function estimate(bars,quoteTime,nowSeconds) {
+  function forecast(bars,quoteTime,nowSeconds,steps) {
     const validTime=Number.isFinite(quoteTime) && quoteTime>0;
     const bucket=validTime ? Math.floor(quoteTime/period)*period : null;
+    const targetOpen=validTime ? bucket+(steps-1)*period : null;
     const result={available:false,reason:'',asOf:bucket,
-      targetOpen:validTime?bucket+period:null,targetClose:validTime?bucket+2*period:null,
+      targetOpen,targetClose:validTime?targetOpen+period:null,
       up:null,down:null,flat:null,neighbors:0,side:0,
       validationCases:0,validationTotal:0,validationHits:0,baselineHits:0,
       validationFlat:0,validationTies:0,baselineTies:0};
@@ -73,9 +74,10 @@ window.GoldNextCandle = (() => {
     const point=features(closed,last);
     if (!point) return unavailable('近六根 K 线缺少有效波动');
     const samples=[];
-    for(let i=5;i+2<closed.length;i++) {
-      const b=closed[i], label=closed[i+2];
-      if (label.t-b.t!==2*period) continue;
+    // 最后一根已收盘线的下一根是当前时段，再后一根才是下个时段。
+    for(let i=5;i+steps<closed.length;i++) {
+      const b=closed[i], label=closed[i+steps];
+      if (label.t-b.t!==steps*period) continue;
       const x=features(closed,i);
       if (x) samples.push({x,observedAt:b.t+period,knownAt:label.t+period,y:Math.sign(label.c-label.o)});
     }
@@ -98,9 +100,22 @@ window.GoldNextCandle = (() => {
     if (!live.side) result.reason='无明显方向，近邻投票平手或平盘占优';
     else if (!result.validationTotal) result.reason='无明显方向，缺少可比较的验证样本';
     else if (result.validationHits<=result.baselineHits) result.reason='无明显方向，滚动验证未超过历史多数基线';
+    // 当前时段的方向供核对，排除样本不足、微弱优势和近邻分歧。
+    else if (steps===1 && result.validationTotal<40) result.reason='可比较的历史样本不足 40 次';
+    else if (steps===1 && (result.validationHits*2<=result.validationTotal ||
+        result.validationHits-result.baselineHits<4)) result.reason='历史方向判断优势较弱';
+    else if (steps===1 && Math.max(live.up,live.down)<0.6) result.reason='40 个相似样本中同向不足 24 个';
     else result.side=live.side;
     return result;
   }
 
-  return Object.freeze({estimate});
+  function estimate(bars,quoteTime,nowSeconds) {
+    return forecast(bars,quoteTime,nowSeconds,2);
+  }
+
+  function current(bars,quoteTime,nowSeconds) {
+    return forecast(bars,quoteTime,nowSeconds,1);
+  }
+
+  return Object.freeze({estimate,current});
 })();

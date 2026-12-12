@@ -83,13 +83,15 @@ window.GoldMinuteData = (() => {
     }
   }
 
-  async function load(nowEpochSeconds) {
+  async function load(nowEpochSeconds, requiredClose = null) {
     if (!Number.isFinite(nowEpochSeconds) || nowEpochSeconds < 1) {
       throw new Error('请提供图表当前报价时间（Unix 秒）');
     }
     const bucket = Math.floor(nowEpochSeconds / 60) * 60;
     let snapshot;
-    if (cached?.bucket === bucket && Date.now() - cached.at < 15000) {
+    const missingClose = requiredClose != null && requiredClose <= bucket &&
+      !cached?.bars.some(b => b.t + 60 === requiredClose);
+    if (cached?.bucket === bucket && Date.now() - cached.at < (missingClose ? 2000 : 15000)) {
       snapshot = cached;
     } else {
       if (Date.now() < retryAt) throw limited();

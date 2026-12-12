@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=706c353010">
+<link rel="stylesheet" href="style.css?v=8326902851">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -49,57 +49,34 @@
    </div>
   </div>
  </div>
+ <div id="tradeStrip" hidden><strong id="stripAction"></strong><span id="stripTip"></span><time id="stripClock"></time></div>
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="blank">等待最新行情…</div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
  <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
  <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span><span id="countdown"></span></div>
 </section>
 <section id="orderCheck" class="card" aria-labelledby="checkTitle" hidden>
- <div class="checkHeading">
-  <h2 id="checkTitle">下单辅助核对 <span class="experimentLabel" id="checkMode">模拟</span></h2>
+ <div class="row guideHead">
+  <h2 id="checkTitle">入场与平仓参考</h2>
   <span id="checkStamp"></span>
-  <button class="link" type="button" id="checkPin" aria-pressed="false" disabled>固定试算</button>
-  <button class="link" type="button" id="checkReset"><span data-i="reset"></span>重置</button>
  </div>
- <div class="checkZone">
-  <span>最近确认 · 5 分钟线</span>
-  <strong id="checkSignal">等待确认</strong>
-  <span id="checkTrend" hidden>30分钟顺势</span>
-  <span id="checkTime"></span>
-  <span id="checkRange"></span>
-  <span id="checkClose"></span>
-  <span id="checkMove"></span>
+ <div class="guideSteps" aria-label="入场确认进度">
+  <div id="zoneStep"><span>5 分钟突破</span><strong id="zoneValue">等待色块</strong></div>
+  <div id="pullStep"><span>回调观察价</span><strong id="pullValue">—</strong></div>
+  <div id="turnStep"><span>1 分钟收盘</span><strong id="turnValue">—</strong></div>
  </div>
- <div class="checkGrid checkQuotes">
-  <div>卖出价 <small>Bid</small><b id="checkBid">—</b></div>
-  <div>买入价 <small>Ask</small><b id="checkAsk">—</b></div>
-  <div>点差<b id="checkSpread">—</b></div>
-  <div><span id="checkEntryLabel">模拟入场价</span><b id="checkEntry">—</b></div>
+ <div id="guidePrices" hidden>
+  <div><span id="guideEntryLabel">信号参考价</span><strong id="guideEntry">—</strong></div>
+  <div><span>参考止损</span><strong id="guideStop">—</strong></div>
+  <div><span>参考止盈</span><strong id="guideTake">—</strong></div>
+  <div><span id="guideExitLabel">可平仓报价</span><strong id="guideExit">—</strong></div>
  </div>
- <div class="checkMethod">
-  <div role="group" aria-label="试算方式">
-   <button type="button" id="byPrice" aria-pressed="true">按价格</button>
-   <button type="button" id="byAmount" aria-pressed="false">按金额</button>
-  </div>
-  <span id="checkHint">输入止损价或止盈价，估算整笔盈亏</span>
+ <p id="trackedMove" hidden></p>
+ <div class="guideStats">
+   <div><span id="sampleLabel">同类历史盈利占比</span><b id="sampleRate">—</b></div>
+   <p id="sampleDetail"></p>
  </div>
- <div class="checkGrid checkFields">
-  <label>模拟方向
-   <select id="checkSide"><option value="auto" id="checkAuto">跟随色块</option><option value="1">手动做多</option><option value="-1">手动做空</option></select>
-  </label>
-  <label>持仓量（盎司）<input type="number" inputmode="decimal" min="0" step="any" id="checkQty" value="1" autocomplete="off"></label>
-  <label>计划止损价<input type="number" inputmode="decimal" min="0" step="any" id="checkStop" placeholder="输入价格" autocomplete="off"></label>
-  <label>计划止盈价<input type="number" inputmode="decimal" min="0" step="any" id="checkTake" placeholder="输入价格" autocomplete="off"></label>
-  <label hidden>整笔亏损预算（美元）<input type="number" inputmode="decimal" min="0" step="any" id="checkRisk" placeholder="输入金额" autocomplete="off"></label>
-  <label hidden>整笔盈利目标（美元）<input type="number" inputmode="decimal" min="0" step="any" id="checkReward" placeholder="输入金额" autocomplete="off"></label>
- </div>
- <div class="checkSummary">
-  <div>点差成本<strong id="checkCost">—</strong></div>
-  <div>盈亏比（盈 / 亏）<strong id="checkRatio">—</strong></div>
-  <div><span id="checkLossLabel">预计亏损</span><strong id="checkLoss">—</strong><small id="checkStopValue"></small></div>
-  <div><span id="checkProfitLabel">预计盈利</span><strong id="checkProfit">—</strong><small id="checkTakeValue"></small></div>
- </div>
- <p id="checkNote" role="status">正在获取报价…</p>
+ <p id="guideNote"></p>
 </section>
 <aside class="sidebar">
  <section class="card" id="referenceCard" hidden>
@@ -110,16 +87,20 @@
   <a class="link" href="https://get.exness.help/hc/en-us/articles/360021547851-Tick-history" target="_blank" rel="noreferrer">查看 Exness 数据说明 ↗</a>
  </section>
  <section id="signalCard" class="card signal">
-  <div class="row"><h2>当前预警</h2><button type="button" id="signalHelp" class="link" aria-haspopup="dialog"><span data-i="help"></span>状态说明</button></div>
+  <div class="row"><h2 id="signalTitle">交易提示</h2><button type="button" id="signalHelp" class="link" aria-haspopup="dialog"><span data-i="help"></span>状态说明</button></div>
   <div id="signalText" aria-live="polite">
    <h3 id="mainState">正在连接</h3>
    <p id="explain">正在同步行情，请稍候。</p>
   </div>
+  <div id="signalCountdown" hidden></div>
+  <div id="signalOdds" hidden></div>
   <div id="active" class="activeAlerts" hidden></div>
  </section>
  <section id="nextCandleCard" class="card" hidden>
-  <div class="row"><h2>下一根 5 分钟</h2><span class="experimentLabel">实验预测</span></div>
-  <h3 id="nextDirection">等待实时报价</h3>
+  <div class="row"><h2>5 分钟方向</h2><span class="experimentLabel">实验预测</span></div>
+  <div class="forecastRow"><span>当前这根</span><b id="currentForecast">等待报价</b></div>
+  <p id="currentEvidence"></p>
+  <div class="forecastRow"><span>下一根</span><b id="nextDirection">等待报价</b></div>
   <p id="nextTarget"></p><p id="nextEvidence"></p>
  </section>
  <section class="card tracker">
@@ -145,12 +126,12 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=896b49a507"></script>
-<script src="minute-chart-data.js"></script>
+<script src="chart.js?v=4b9bcb2dfb"></script>
+<script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
-<script src="next-candle.js"></script>
+<script src="next-candle.js?v=8a619176a2"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=ca1e81c504"></script>
+<script src="app.js?v=a7e262855a"></script>
 </body></html>

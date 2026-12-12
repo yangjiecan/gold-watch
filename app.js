@@ -25,7 +25,7 @@ const chart=new GoldChart($('chart'));
 const kinds={focus:'收盘前 1 分钟','30m':'30 分钟内','1h':'提前 1 小时','2h':'提前 2 小时'};
 const states={pending:'待确认',hit:'已命中',miss:'未命中',unknown:'数据不足'};
 const statusText={open:'实时',warming:'预热中',stale:'报价延迟',waiting:'等待接入',closed:'休市',replay:'历史回放',archive:'延迟档案'};
-const cfg={sound:false,desktop:false,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true};
+const cfg={sound:false,desktop:false,trade:true,focus:true,'30m':true,'1h':false,'2h':false,feed:'public',bands:true};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}catch{}
 cfg.feed='public';
 function save(){localStorage.setItem('gold-prefs',JSON.stringify(cfg))}
@@ -75,7 +75,7 @@ function bind(root){
  });
 }
 function quick(){
- $('quick').innerHTML=toggle('focus','收盘前 1 分钟','接近收盘，检查突破是否成立')+toggle('30m','30 分钟内','留意同方向的突破机会')+toggle('1h','提前 1 小时','提醒准备看盘')+toggle('2h','提前 2 小时','提前安排时间');
+ $('quick').innerHTML=toggle('trade','入场与平仓','入场窗口、接近退出及到价提醒')+toggle('focus','收盘前 1 分钟','接近收盘，检查突破是否成立')+toggle('30m','30 分钟内','留意同方向的突破机会')+toggle('1h','提前 1 小时','提醒准备看盘')+toggle('2h','提前 2 小时','提前安排时间');
  bind($('quick'));
  $('belltext').textContent=(cfg.sound?'声音已开':'声音已关')+' · '+(cfg.desktop?'桌面通知已开':'桌面通知已关');
 }
@@ -189,7 +189,11 @@ $('signalHelp').onclick=()=>{
  }
  if(last)details+=pair('最近确认',dateTime(last[0]).slice(0,11)+(last[1]===1?' · 上破':' · 下破'));
  const rows=signalGuide.map(([title,desc])=>'<div'+(title===current?' class="isCurrent"':'')+'><dt>'+title+'</dt><dd>'+desc+'</dd></div>').join('');
- showDialog('预警状态说明','<div class="signalGuide">'+details+'<dl>'+rows+'</dl>'+
+ showDialog('预警状态说明','<div class="signalGuide">'+
+   '<h3>什么时间考虑入场？</h3><p>先等 5 分钟突破。之后最多看两根 1 分钟线，回调碰到观察价，再等多头收涨或空头收跌。碰回原区间、报价缺失或错过 15 秒窗口就跳过。回调距离取此前 14 根平均真实波幅的四分之一和突破幅度一半中的较小值。</p>'+
+   '<h3>盈利占比怎么算？</h3><p>用 Exness 历史双边报价统计独立机会，按多空、平均真实波幅是否达到 2 美元和确认分钟分组。每组至少 60 笔、盈利过半且平均净收益为正，当前预测没有反向，点差和偏离各不超过止损距离的 10%，才提示可考虑入场。历史占比不能保证这笔盈利。</p>'+
+   '<h3>什么时候准备平仓？</h3><p>第一次收到合格报价即固定信号价，多头按买价入、卖价出，空头相反。止盈止损等距，按波动和点差估算。距目标或止损还剩 15% 以内、或距离 60 分钟上限不足 3 分钟时提醒。参考跟踪以页面收到的 ScoreCM 报价为准，实际订单请在交易终端核对。关页、断网或休眠可能漏过触价。</p>'+
+   details+'<dl>'+rows+'</dl>'+
    '<h3>怎样才算确认？</h3><p>看前 5 根已收盘的 5 分钟 K 线。<br>上破　曾碰下轨，本根收盘高于前 5 根最高价。<br>下破　曾碰上轨，本根收盘低于前 5 根最低价。<br>同方向确认后跳过 5 根。</p>'+
    '<h3>预警记录</h3><p>金色三角表示方向待确认。观察期内满足预警条件记为「已命中」，到期未满足记为「未命中」。行情缺失时可能显示「数据不足」。命中不代表交易盈利。</p>'+
    '<h3>行情状态</h3><p>「实时」按最新报价监测，「历史回放」只展示过去的行情。「正在连接」「等待接入」表示还没有报价，「预热中」表示正在补齐 K 线。休市、报价延迟或连接中断时，页面暂停更新信号。</p></div>');
@@ -400,6 +404,7 @@ function showReplayQuote(bars,price,time,period){
 const fiveMinuteRanges=[['3小时',36],['6小时',72],['12小时',144],['全部',288]];
 const minuteRanges=[['30分钟',30],['1小时',60],['3小时',180],['全部',0]];
 let chartSeconds=mode==='mt4'?300:linkedPreviewPeriod()??300,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
+let verifiedMinutes=[];
 let replayMinuteFile=null,replayMinuteRequest=null,minuteRetryAt=0;
 
 async function loadReplayMinutes(){
@@ -442,34 +447,43 @@ function resetMinuteView(){
  minuteVersion++;
  minuteFlight=null;
  liveMinutes=[];
+ verifiedMinutes=[];
  GoldMinuteData.resetQuotes();
  minuteProblem='';
  minuteRetryAt=0;
 }
 
 function requestMinuteChart(){
- if(!view||view.status==='archive'||chartSeconds!==60||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
+ if(!view||view.status==='archive'||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
+ const recent=view.signals?.at(-1)?.[0];
+ const watch=tab==='live'&&mode==='public'&&view.status==='open'&&recent<=view.time&&view.time-recent<135;
+ if(chartSeconds!==60&&!watch)return;
  const replay=mode==='replay';
  if(replay&&replayMinuteFile)return;
  if(!replay&&(!Number.isFinite(view.time)||mode!=='public'))return;
  const version=minuteVersion;
+ const requested=view.time;
+ const requiredClose=watch&&requested>=recent+60?recent+(requested>=recent+120?120:60):null;
  minuteFlight=(async()=>{
     try{
-       const rows=replay?await loadReplayMinutes():await GoldMinuteData.load(view.time);
+       const rows=replay?await loadReplayMinutes():await GoldMinuteData.load(requested,requiredClose);
        if(version!==minuteVersion)return;
        if(!replay){
           if(!rows.length)throw Error('行情源暂缺分钟线');
+          // 只采信请求当时已由行情源收完的分钟，当前蜡烛的抽样报价只用于画图。
+          verifiedMinutes=rows.filter(b=>b.t+60<=requested&&!b.sampledOnly&&!b.partialStart);
           liveMinutes=GoldMinuteData.applyQuote(rows,view);
        }
        minuteProblem='';
     }catch{
        if(version!==minuteVersion)return;
        minuteProblem=replay?'回放分钟线加载失败，可切回 5 分钟':'分钟线暂时无法更新，稍后自动重试';
-       minuteRetryAt=Date.now()+10000;
+       minuteRetryAt=Date.now()+(watch?2500:10000);
     }finally{
        if(version===minuteVersion){
           minuteFlight=null;
-          drawChart();
+          if(chartSeconds===60)drawChart();
+          if(tab==='live')renderTradeGuide();
        }
     }
  })();
@@ -486,174 +500,338 @@ function referenceLayout(){
  $('source').textContent=ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':'Biquote · ScoreCM';
 }
 
-function elapsedText(seconds){
- const mins=Math.floor(seconds/60);
- if(mins>=60)return Math.floor(mins/60)+' 小时 '+mins%60+' 分';
- return (mins?mins+' 分 ':'')+Math.floor(seconds%60)+' 秒';
-}
-
-let fixedCheck=null;
-let byAmount=false;
-
-function setCheckMethod(amount){
- byAmount=amount;
- $('byPrice').setAttribute('aria-pressed',String(!amount));
- $('byAmount').setAttribute('aria-pressed',String(amount));
- for(const id of ['checkStop','checkTake'])$(id).parentElement.hidden=amount;
- for(const id of ['checkRisk','checkReward'])$(id).parentElement.hidden=!amount;
- $('checkHint').textContent=amount?'输入整笔美元金额，反算止损价和止盈价':'输入止损价或止盈价，估算整笔盈亏';
- $('checkLossLabel').textContent=amount?'参考止损价':'预计亏损';
- $('checkProfitLabel').textContent=amount?'参考止盈价':'预计盈利';
- renderOrderCheck();
-}
-
-function checkEstimate(side,entry,exitQuote,qty){
- const stopField=$(byAmount?'checkRisk':'checkStop');
- const takeField=$(byAmount?'checkReward':'checkTake');
- const hasStop=stopField.value!==''||stopField.validity.badInput;
- const hasTake=takeField.value!==''||takeField.validity.badInput;
- const risk=stopField.valueAsNumber,reward=takeField.valueAsNumber;
- // 三位报价向有利方向取整，避免反算后的理论亏损超过预算。
- const target=amount=>side*Math.ceil((side*entry+amount/qty)*1000-1e-8)/1000;
- const stop=byAmount?target(-risk):risk;
- const take=byAmount?target(reward):reward;
- const loss=side*(entry-stop)*qty,profit=side*(take-entry)*qty;
- const validStop=risk>0&&stop>0&&side*(exitQuote-stop)>0&&Number.isFinite(loss);
- const validTake=reward>0&&take>0&&profit>0&&Number.isFinite(profit);
- let error='';
- if(hasStop&&!validStop){
-    if(byAmount)error=stop<=0?'该预算对应的止损价须大于零。':'亏损预算须高于整笔点差成本，且留出有效的价格间距。';
-    else error=side>0?'止损价须为正数且低于卖出价。':'止损价须高于买入价。';
- }else if(hasTake&&!validTake){
-    if(byAmount)error='盈利目标和对应的止盈价均须大于零。';
-    else error=side>0?'止盈价须高于买入价。':'止盈价须为正数且低于卖出价。';
+// 只用当时能看到的完整 K 线。回测分组与方向预测分别计算。
+const TradeRules=(()=>{
+ const validity=15;
+ const holding=3600;
+ // Exness XAUUSDm 2023-01 至 2026-12-10。每组依次为盈利数、有效数、累计美元/盎司。
+ // 原始分组按方向、确认前 ATR14 是否达到 2 美元、以及第几根分钟线收回。
+ const history={
+    long:[[[48,118,-60.670],[59,125,-4.535]],[[96,161,147.085],[88,184,4.701]]],
+    short:[[[82,148,28.998],[72,151,-12.939]],[[88,182,-57.802],[74,167,-65.763]]]
+ };
+ function evidence(timing){
+    if(!timing?.minute)return null;
+    const groups=timing.side===1?history.long:history.short;
+    const [wins,total,net]=groups[Number(timing.atr>=2)][timing.minute-1];
+    return {wins,total,net,rate:wins/total};
  }
- return {error,stop,take,loss:validStop?loss:null,profit:validTake?profit:null};
-}
-
-function currentCheck(){
- const s=view,now=Math.floor(Date.now()/1000);
- const quoted=Number.isFinite(s?.time)&&s.time>0&&Number.isFinite(s.bid)&&s.bid>0&&
-    Number.isFinite(s.ask)&&s.ask>=s.bid&&Number.isFinite(s.price)&&s.price>0;
- const fresh=quoted&&online&&s.status==='open'&&!s.waitingForBar&&Math.abs(now-s.time)<=10;
- const state=!s?'连接中':!online?'连接中断':s.waitingForBar?'同步中':
-    s.status==='open'&&!fresh?'报价延迟':statusText[s.status]||'等待报价';
- const source=s?.source||(mode==='mt4'?'MT4':'Biquote · ScoreCM');
- // 仅取同源的正式收盘信号。图表预览、平移和周期切换都不能改变模拟方向。
- const zones=quoted&&chart.preview?GoldChart.zonesAt(s.bars,s.signals||[],s.time):chart.zones;
- const zone=quoted?zones.at(-1):null;
- return {source,state,quoted,fresh,zone,closed:quoted&&online&&s.status==='closed',
-    bid:s?.bid,ask:s?.ask,price:s?.price,time:s?.time};
-}
-
-function renderOrderCheck(){
- const card=$('orderCheck');
- card.hidden=tab!=='live';
- if(card.hidden)return;
- const s=fixedCheck||currentCheck();
- const {quoted,fresh,source,zone}=s;
- const age=Math.max(0,Math.floor(Date.now()/1000)-s.time);
- const updated=quoted?' · 北京 '+dateTime(s.time)+' · '+elapsedText(age)+'前':'';
- const state=fixedCheck?(s.closed?'休市末次报价':'固定报价'):s.state;
- $('checkStamp').textContent=source.replace('Biquote · ','')+' · '+state+updated;
- card.classList.toggle('fixedQuote',!!fixedCheck);
- $('checkMode').textContent=fixedCheck?'固定模拟':'模拟';
- const pin=$('checkPin');
- pin.disabled=!fixedCheck&&!fresh&&!s.closed;
- pin.setAttribute('aria-pressed',String(!!fixedCheck));
- pin.textContent=fixedCheck?'恢复跟随':s.closed?'用末次报价演练':'固定试算';
- const up=zone?.side===1;
- $('checkSignal').textContent=zone?(up?'↑ 上破确认':'↓ 下破确认'):'等待确认';
- $('checkSignal').dataset.side=zone?.side||'';
- $('checkTrend').hidden=!zone?.trendAligned;
- $('checkTime').textContent=zone?'北京 '+dateTime(zone.time).slice(0,11)+' · 至报价 '+elapsedText(s.time-zone.time):'';
- $('checkRange').textContent=zone?'区间 '+fmt(zone.low)+'–'+fmt(zone.high):'';
- $('checkClose').textContent=zone?(mode==='mt4'?'收盘卖价 ':'收盘中间价 ')+fmt(zone.close):'';
- const delta=zone?s.price-zone.close:0;
- $('checkMove').textContent=zone?'较确认 '+(delta>0?'+':'')+fmt(delta):'';
- const autoLabel=zone?'跟随 · '+(up?'做多':'做空'):'跟随色块';
- if($('checkAuto').textContent!==autoLabel)$('checkAuto').textContent=autoLabel;
- const choice=$('checkSide').value;
- const side=choice==='auto'?zone?.side:Number(choice);
- const entry=side>0?s?.ask:s?.bid;
- const exitQuote=side>0?s?.bid:s?.ask;
- $('checkBid').textContent=quoted?fmt(s.bid):'—';
- $('checkAsk').textContent=quoted?fmt(s.ask):'—';
- $('checkSpread').textContent=quoted?fmt(s.ask-s.bid):'—';
- $('checkEntryLabel').textContent=side?'模拟入场 · '+(side>0?'买入':'卖出'):'模拟入场价';
- const ready=fresh||!!fixedCheck;
- const qty=$('checkQty').valueAsNumber;
- const cost=(s.ask-s.bid)*qty;
- const validQty=Number.isFinite(qty)&&qty>0&&Number.isFinite(cost);
- $('checkCost').textContent=ready&&validQty?'$'+fmt(cost,2):'—';
- $('checkEntry').textContent=ready&&side?fmt(entry):'—';
- let result;
- if(!ready)result={error:s.closed?'休市中，实时试算已暂停。可用末次报价演练。':state+'，暂停试算。'};
- else if(!side)result={error:'暂无已确认色块，可手动选择方向。'};
- else if(!validQty)result={error:'持仓量须大于零。'};
- else result=checkEstimate(side,entry,exitQuote,qty);
- const loss=result.loss>0?'−$'+fmt(result.loss,2):'—';
- const gain=result.profit>0?'+$'+fmt(result.profit,2):'—';
- $('checkLoss').textContent=byAmount&&result.loss>0?fmt(result.stop):loss;
- $('checkProfit').textContent=byAmount&&result.profit>0?fmt(result.take):gain;
- $('checkStopValue').textContent=byAmount&&result.loss>0?'预计 '+loss:'';
- $('checkTakeValue').textContent=byAmount&&result.profit>0?'预计 '+gain:'';
- $('checkRatio').textContent=result.loss&&result.profit?fmt(result.profit/result.loss,2)+' : 1':'—';
- $('checkNote').classList.toggle('attention',!!result.error);
- const basis=fixedCheck?'已固定报价和色块，行情变化不会更新此试算。':'随实时报价更新。';
- $('checkNote').textContent=result.error||basis+'已计点差，未计手续费和滑点。';
-}
-for(const field of ['checkSide','checkQty','checkStop','checkTake','checkRisk','checkReward']){
- $(field).addEventListener('input',renderOrderCheck);
-}
-$('byPrice').onclick=()=>setCheckMethod(false);
-$('byAmount').onclick=()=>setCheckMethod(true);
-$('checkPin').onclick=()=>{
- if(fixedCheck)fixedCheck=null;
- else{
-    const s=currentCheck();
-    if(s.fresh||s.closed)fixedCheck=s;
+ function fresh(s,now){
+    return s?.source==='Biquote · ScoreCM'&&s.status==='open'&&!s.waitingForBar&&
+       Number.isFinite(s.time)&&s.time>0&&Math.abs(now-s.time)<=10&&
+       Number.isFinite(s.bid)&&s.bid>0&&Number.isFinite(s.ask)&&s.ask>=s.bid&&
+       Number.isFinite(s.price)&&s.price>0;
  }
- renderOrderCheck();
-};
-function resetOrderCheck(){
- fixedCheck=null;
- $('checkSide').value='auto';
- $('checkQty').value='1';
- $('checkStop').value=$('checkTake').value='';
- $('checkRisk').value=$('checkReward').value='';
- setCheckMethod(false);
-}
-$('checkReset').onclick=resetOrderCheck;
+ function observe(s,zone,closed,now){
+    if(!zone||zone.time>s.time||zone.time>now)return null;
+    const {side,index,close,time}=zone;
+    const edge=side===1?zone.high:zone.low;
+    const base={zoneTime:time,deadline:time+120,side,edge,close,trend:zone.trendAligned};
+    if(now>=base.deadline+validity)return {...base,stage:'expired'};
+    if(index<15||s.bars[index]?.t+300!==time||side*(close-edge)<=0)return {...base,stage:'waiting'};
+    let tr=0;
+    for(let i=index-14;i<index;i++){
+       const bar=s.bars[i],prior=s.bars[i-1].c;
+       tr+=Math.max(bar.h,prior)-Math.min(bar.l,prior);
+    }
+    const atr=Number((tr/14).toFixed(9));
+    if(!(atr>0&&Number.isFinite(atr)))return {...base,stage:'waiting'};
+    const level=close-side*Math.min(atr/4,Math.abs(close-edge)/2);
+    const setup={...base,level,atr};
+    const live=s.bars.at(-1);
+    // 形成中的 5 分钟线可令观察失效，但绝不能代替已收盘的 1 分钟确认。
+    const probe=side===1?live.l:live.h;
+    if(side*(s.price-edge)<=0||live.t===time&&side*(probe-edge)<=0)return {...setup,stage:'invalid'};
+    let touched=false;
+    for(let n=1;n<=2;n++){
+       const end=time+n*60;
+       if(end>Math.min(now,s.time)){
+          if(live.t===time&&side*(probe-level)<=1e-9)touched=true;
+          return {...setup,stage:touched?'touched':'watch',nextClose:end};
+       }
+       const b=closed.find(row=>row.t===end-60);
+       if(!b||b.sampledOnly||b.partialStart)return {...setup,stage:'waiting'};
+       const extreme=side===1?b.l:b.h;
+       if(side*(extreme-edge)<=0)return {...setup,stage:'invalid'};
+       if(side*(extreme-level)<=1e-9)touched=true;
+       if(touched&&side*(b.c-b.o)>0){
+          const expires=end+validity;
+          return {...setup,stage:now>=expires?'expired':'ready',minute:n,confirmedAt:end,confirmPrice:b.c,expires};
+       }
+    }
+    return {...setup,stage:'expired'};
+ }
+ function riskDistance(timing,spread){
+    const risk=Math.min(4,Math.max(0.5,timing.atr/2,3*spread));
+    return Math.round(Math.round(risk*1000+1e-8)*Math.sqrt(12))/1000;
+ }
+ function screen(s,timing,forecast){
+    const sample=evidence(timing);
+    if(!sample||sample.total<60)return '同类样本不足，跳过本次。';
+    if(sample.rate<=.5||sample.net<=0)return '同类历史胜率或扣点差收益偏低。';
+    if(!forecast?.available||forecast.targetOpen!==timing.zoneTime)return '当前时段预测暂不可用。';
+    if(forecast.side===-timing.side)return '当前五分钟预测与突破方向相反。';
+    const risk=riskDistance(timing,s.ask-s.bid);
+    if(s.ask-s.bid>risk*.1)return '点差超过参考止损距离的 10%。';
+    if(Math.abs(s.price-timing.confirmPrice)>risk*.1)return '报价已偏离确认价，跳过本次。';
+    return '';
+ }
+ function start(s,timing){
+    const side=timing.side,entry=side===1?s.ask:s.bid;
+    const distance=riskDistance(timing,s.ask-s.bid);
+    return {source:s.source,symbol:s.symbol,side,entry,stop:+(entry-side*distance).toFixed(3),take:+(entry+side*distance).toFixed(3),
+       start:s.time,end:s.time+holding,last:s.time,timing};
+ }
+ function exitState(signal,s,now){
+    const quote=signal.side===1?s.bid:s.ask;
+    const stopGap=(quote-signal.stop)*signal.side;
+    const takeGap=(signal.take-quote)*signal.side;
+    const remaining=signal.end-now;
+    if(stopGap<=0)return {stage:'exit',reason:'已触及止损参考价'};
+    if(takeGap<=0)return {stage:'exit',reason:'已触及止盈参考价'};
+    if(remaining<=0)return {stage:'exit',reason:'已到 60 分钟时限'};
+    if(remaining<=180)return {stage:'prepare',reason:'距时间上限不足 3 分钟'};
+    const near=Math.abs(signal.entry-signal.stop)*.15;
+    if(Math.min(stopGap,takeGap)<=near)return {stage:'prepare',reason:stopGap<takeGap?'接近止损参考价':'接近止盈参考价'};
+    return {stage:'track'};
+ }
+ return {observe,fresh,evidence,screen,start,exitState,validity,holding};
+})();
 
 let forecastCache=null;
 function renderNextCandle(s){
- if(tab!=='live'||mode!=='public')return;
- const title=$('nextDirection'),target=$('nextTarget'),detail=$('nextEvidence');
+ if(tab!=='live'||mode!=='public')return null;
  const now=Math.floor(Date.now()/1000);
- if(!s||!online||s.status!=='open'||!Number.isFinite(s.time)||Math.abs(now-s.time)>10||
-    Math.floor(s.time/300)!==Math.floor(now/300)||s.source!=='Biquote · ScoreCM'){
-    title.textContent=s?.status==='closed'?'休市':'等待新报价';
-    target.textContent='ScoreCM · '+(s?.status==='closed'?'开市后继续估算。':'取得新鲜的 5 分钟行情后更新。');
-    detail.textContent='';return;
+ if(!online||!TradeRules.fresh(s,now)||Math.floor(now/300)!==Math.floor(s.time/300)){
+    const pause=s?.status==='closed'?'休市':'等待报价';
+    $('currentForecast').textContent=$('nextDirection').textContent=pause;
+    $('currentEvidence').textContent='开市后根据最新的完整 K 线更新。';
+    $('nextTarget').textContent=$('nextEvidence').textContent='';
+    return null;
  }
  const bucket=Math.floor(s.time/300)*300;
- if(!forecastCache||forecastCache.bucket!==bucket){
-    const result=GoldNextCandle.estimate(s.bars,s.time,now);
-    if(!result.available){
-       title.textContent='样本待补齐';target.textContent=result.reason||'正在获取连续行情。';
-       detail.textContent='';return;
-    }
-    forecastCache={bucket,result};
+ if(forecastCache?.bucket!==bucket||(forecastCache.bars!==s.bars&&(!forecastCache.current.available||!forecastCache.next.available))){
+    forecastCache={bucket,bars:s.bars,current:GoldNextCandle.current(s.bars,s.time,now),next:GoldNextCandle.estimate(s.bars,s.time,now)};
  }
- const r=forecastCache.result;
- title.textContent=r.side>0?'偏涨':r.side<0?'偏跌':'无明显方向';
- target.textContent='ScoreCM · 北京 '+dateTime(r.targetOpen).slice(0,11)+'–'+hm(r.targetClose);
- const n=r.neighbors;
- const counts='相似样本 '+n+' 次，收涨 '+Math.round(n*r.up)+' 次，收跌 '+Math.round(n*r.down)+' 次'+
-   (r.flat?'，平盘 '+Math.round(n*r.flat)+' 次':'')+'。';
- detail.textContent=counts+(r.validationTotal?' 历史检验命中 '+r.validationHits+'/'+r.validationTotal+'；只猜常见方向 '+r.baselineHits+'/'+r.validationTotal+'。':' 可判分的历史样本不足。');
+ const {current,next}=forecastCache;
+ const directionLabel=r=>!r.available?'等待数据':r.side>0?'偏涨':r.side<0?'偏跌':'方向不明';
+ const interval=r=>'北京 '+hm(r.targetOpen)+'–'+hm(r.targetClose);
+ $('currentForecast').textContent=directionLabel(current);
+ $('nextDirection').textContent=directionLabel(next);
+ $('currentEvidence').textContent=interval(current)+' · '+(current.side?
+    '开盘前历史方向命中 '+current.validationHits+'/'+current.validationTotal:current.reason);
+ $('nextTarget').textContent=interval(next);
+ $('nextEvidence').textContent=next.available?'相似样本 '+next.neighbors+' 次，涨 '+Math.round(next.up*next.neighbors)+'、跌 '+Math.round(next.down*next.neighbors)+'。':next.reason;
+ return current;
 }
+
+const guideKey='gold-reference-scorecm-v1';
+let tracked=null,lastRejected=null;
+function rememberGuide(signal){
+ tracked=signal;
+ try{
+    if(signal)sessionStorage.setItem(guideKey,JSON.stringify(signal));
+    else sessionStorage.removeItem(guideKey);
+ }catch{}
+}
+function restoreGuide(){
+ try{
+    const now=Math.floor(Date.now()/1000);
+    const rejected=JSON.parse(sessionStorage.getItem(guideKey+'-rejected'));
+    if(rejected?.time<=now&&now<rejected.time+135&&typeof rejected.reason==='string')lastRejected=rejected;
+    const p=JSON.parse(sessionStorage.getItem(guideKey));
+    if(p&&p.source==='Biquote · ScoreCM'&&p.symbol==='XAUUSD'&&p.timing?.side===p.side&&
+       Math.abs(p.side)===1&&[p.entry,p.stop,p.take,p.start,p.last,p.end,p.timing.confirmedAt].every(Number.isFinite)&&
+       p.entry>0&&p.take>0&&p.stop>0&&(p.take-p.entry)*p.side>0&&(p.entry-p.stop)*p.side>0&&
+       p.start<=now+10&&p.end===p.start+TradeRules.holding&&
+       p.start>=p.timing.confirmedAt&&p.start<p.timing.expires&&
+       p.timing.confirmedAt===p.timing.zoneTime+p.timing.minute*60&&
+       p.timing.expires===p.timing.confirmedAt+TradeRules.validity&&[1,2].includes(p.timing.minute)&&
+       (!p.finished||Number.isFinite(p.finished)&&now<p.finished+300&&typeof p.endReason==='string')){
+       tracked=p;
+    }
+ }catch{}
+}
+restoreGuide();
+
+function countdownText(seconds){
+ const n=Math.max(0,Math.ceil(seconds));
+ return pad(Math.floor(n/60))+':'+pad(n%60);
+}
+function guideMessage(timing,position,s,now,forecast){
+ const side=(position||timing)?.side;
+ const way=side===1?'多':'空';
+ if(position){
+    if(position.endReason)return ['exit','平仓提醒 · '+way+'头',position.endReason+'，如已跟随请核对终端。','信号已结束'];
+    const exit=TradeRules.exitState(position,s,now);
+    const remaining=countdownText(position.end-now);
+    if(exit.stage==='prepare')return ['exit','准备平仓 · '+way+'头',exit.reason+'，请核对终端报价。',remaining];
+    if(position.gap)return ['wait','核对持仓','行情曾中断，请检查是否已触及止盈止损。',remaining];
+    if(!position.entryClosed&&now<position.timing.expires){
+       return ['ready','可考虑做'+way,'参考入场 '+fmt(position.entry)+'，先核对交易平台报价。','窗口 '+countdownText(position.timing.expires-now)];
+    }
+    return ['track','停止追入 · 跟踪'+way+'头','若已跟随，留意止盈、止损和到时提醒。','余 '+remaining];
+ }
+ if(!timing||timing.stage==='expired'){
+    const pending=s.alerts?.find(x=>x.state==='pending'&&x.kind==='focus'&&x.end>now);
+    if(pending)return ['wait','暂不入场','关注'+(pending.side>0?'上破':'下破')+'，等 5 分钟收盘。','收盘 '+countdownText(pending.end-now)];
+    return ['idle','暂不入场',timing?'上次机会已过，等新色块。':'等待 5 分钟收盘确认突破。',''];
+ }
+ if(timing.stage==='invalid')return ['idle','暂不入场','价格已回到原区间，突破失效。','已失效'];
+ if(timing.stage==='waiting')return ['wait','暂不入场','等完整的分钟报价，缺线时跳过确认。','核对数据'];
+ if(timing.stage==='ready'){
+    const reason=lastRejected?.time===timing.zoneTime?lastRejected.reason:TradeRules.screen(s,timing,forecast);
+    return ['idle','暂不入场',reason||'入场窗口已结束。','已跳过'];
+ }
+ const left=countdownText(timing.deadline-now);
+ if(timing.stage==='touched')return ['wait','等 1 分钟收盘','回调已到位，等分钟线收'+(side===1?'涨':'跌')+'。','观察 '+left];
+ return ['wait','等回调 · 看'+way+'头','报价回到 '+fmt(timing.level)+' 附近后，再等 1 分钟收盘。','观察 '+left];
+}
+
+function showGuideMessage(message){
+ const [tone,title,detail,clock]=message;
+ $('signalCard').dataset.tone=$('tradeStrip').dataset.tone=tone;
+ $('mainState').textContent=$('stripAction').textContent=title;
+ $('mainState').dataset.guide=title;
+ $('explain').textContent=$('stripTip').textContent=detail;
+ $('stripClock').textContent=clock;
+ $('signalCountdown').hidden=!clock;
+ $('signalCountdown').textContent=clock;
+}
+function guideAlert(signal,title,detail){
+ const event=signal.finished?'exit':title.startsWith('准备平仓')?'prepare':'entry';
+ if(signal.notified===event||!cfg.trade)return;
+ signal.notified=event;
+ rememberGuide(signal);
+ if(cfg.sound)chime();
+ desktop('黄金 · '+title,detail);
+ toast(title+' · '+detail);
+}
+function showGuideNumbers(s,timing,position,active){
+ const z=position?.timing||timing;
+ const dir=z?.side===1?'上破':'下破';
+ $('checkStamp').textContent='ScoreCM · '+(Number.isFinite(s?.time)?'北京 '+dateTime(s.time):'等待报价');
+ $('zoneValue').dataset.side=z?.side||'';
+ $('zoneValue').textContent=z?hm(z.zoneTime)+' '+dir+(z.trend?' · 顺势':''):'等待色块';
+ $('pullValue').textContent=z?.stage==='expired'?'已过期':z?.stage==='invalid'?'已失效':fmt(z?.level);
+ $('turnValue').textContent=z?.confirmedAt?hm(z.confirmedAt)+' 已确认':z?.stage==='touched'?'等收盘':z?.stage==='waiting'?'待补齐':'—';
+ $('zoneStep').className=z?'doneStep':'';
+ $('pullStep').className=position||z?.confirmedAt?'doneStep':z?.stage==='watch'||z?.stage==='touched'?'activeStep':'';
+ $('turnStep').className=z?.confirmedAt?'doneStep':z?.stage==='touched'?'activeStep':'';
+ $('guidePrices').hidden=!position;
+ $('trackedMove').hidden=true;
+ if(position){
+    $('guideEntryLabel').textContent=hm(position.start)+(position.side>0?' 多头':' 空头')+'参考价';
+    $('guideEntry').textContent=fmt(position.entry);
+    $('guideStop').textContent=fmt(position.stop);
+    $('guideTake').textContent=fmt(position.take);
+    $('guideExitLabel').textContent=position.endReason?'结束时报价':position.side>0?'可平仓 · 卖价':'可平仓 · 买价';
+    const mark=position.endReason?position.exit:active?(position.side>0?s.bid:s.ask):null;
+    $('guideExit').textContent=fmt(mark);
+    if(Number.isFinite(mark)){
+       const move=(mark-position.entry)*position.side;
+       const signed=(v,d)=>(v>0?'+':'')+fmt(v,d);
+       $('trackedMove').hidden=false;
+       $('trackedMove').textContent='信号价差 '+signed(move,3)+' 美元/盎司（'+signed(move/position.entry*100,3)+'%） · 截止 '+hm(position.end)+' 北京时间';
+    }
+ }
+ const sample=TradeRules.evidence(z);
+ $('signalOdds').hidden=!sample;
+ $('signalOdds').textContent=sample?'同类历史盈利 '+fmt(sample.rate*100,1)+'% · '+sample.wins+'/'+sample.total+'（Exness）':'';
+ $('sampleLabel').textContent=sample?'同类历史盈利占比':'全部回调样本盈利占比';
+ $('sampleRate').textContent=sample?fmt(sample.rate*100,1)+'%':'49.1%';
+ $('sampleDetail').textContent=sample?
+    sample.wins+' / '+sample.total+' 笔盈利 · 每盎司平均 '+(sample.net>=0?'+':'')+fmt(sample.net/sample.total,2)+' 美元':
+    '607 / 1,236 笔盈利 · 当前暂无匹配信号';
+ $('guideNote').textContent='Exness 历史回测（2023 至 2026-12-10），已计点差。当前信号按 ScoreCM 跟踪，实际成交以交易平台为准。';
+}
+
+function updateTracked(s,now,fresh){
+ if(!tracked||tracked.finished)return;
+ const plan=tracked;
+ if(!fresh||s.time-plan.last>10||s.time<plan.last){
+    plan.gap=true;
+    plan.entryClosed=true;
+ }
+ if(fresh){
+    plan.last=Math.max(plan.last,s.time);
+    const limit=Math.abs(plan.entry-plan.stop)*.1;
+    const current=s.bars.at(-1);
+    const extreme=plan.side===1?current?.l:current?.h;
+    if(now>=plan.timing.expires||s.ask-s.bid>limit||Math.abs(s.price-plan.timing.confirmPrice)>limit||
+       plan.side*(s.price-plan.timing.edge)<=0||
+       (current?.t===plan.timing.zoneTime&&plan.side*(extreme-plan.timing.edge)<=0))plan.entryClosed=true;
+ }
+ const exit=fresh?TradeRules.exitState(plan,s,now):null;
+ if(now>=plan.end||exit?.stage==='exit'){
+    plan.finished=now;
+    plan.endReason=now>=plan.end?'已到 60 分钟时限':exit.reason;
+    if(fresh&&now-plan.end<10)plan.exit=plan.side>0?s.bid:s.ask;
+ }
+ rememberGuide(plan);
+}
+
+function renderTradeGuide(){
+ const visible=tab==='live'&&mode==='public';
+ $('orderCheck').hidden=$('tradeStrip').hidden=!visible;
+ $('signalTitle').textContent=visible?'交易提示':'当前预警';
+ const s=view,now=Math.floor(Date.now()/1000);
+ const fresh=mode==='public'&&online&&TradeRules.fresh(s,now);
+ if(tracked?.finished&&now>=tracked.finished+300)rememberGuide(null);
+ if(!visible){
+    $('signalOdds').hidden=true;
+    if(tracked&&!tracked.finished&&mode==='public'){
+       updateTracked(s,now,fresh);
+       if(fresh){
+          const m=guideMessage(null,tracked,s,now,null);
+          if(m[0]==='exit')guideAlert(tracked,m[1],m[2]);
+       }
+    }
+    $('signalCountdown').hidden=true;
+    $('signalCard').dataset.tone='';
+    chart.setGuides(null,null);
+    return;
+ }
+ const current=renderNextCandle(s);
+ if(s||(tracked&&now>=tracked.end))updateTracked(s,now,fresh);
+ if(!fresh){
+    const closed=s?.status==='closed';
+    const state=closed?'已休市':!s?'正在连接':s.waitingForBar?'同步行情中':'报价中断';
+    if(tracked?.finished){
+       showGuideMessage(['exit','平仓提醒',tracked.endReason+'，请在交易终端核对。','信号已结束']);
+       guideAlert(tracked,'平仓提醒',tracked.endReason);
+    }else if(tracked){
+       const left=tracked.end-now;
+       const title=left<=180?'准备平仓':'核对持仓';
+       showGuideMessage(['exit',title,state+'，请在终端直接核对价格。',countdownText(left)]);
+       if(left<=180)guideAlert(tracked,title,state+'，请在终端核对。');
+    }else showGuideMessage(['idle','暂不入场',state+'，等新报价。','']);
+    showGuideNumbers(s,null,tracked,false);
+    chart.setGuides(null,null);
+    return;
+ }
+ const zones=chart.preview?GoldChart.zonesAt(s.bars,s.signals||[],s.time):chart.zones;
+ const zone=zones.at(-1);
+ const timing=TradeRules.observe(s,zone,verifiedMinutes,now);
+ if(tracked?.finished&&zone?.time>tracked.finished)rememberGuide(null);
+ if(!tracked&&timing?.stage==='ready'&&lastRejected?.time!==timing.zoneTime){
+    const reason=TradeRules.screen(s,timing,current);
+    if(reason){
+       lastRejected={time:timing.zoneTime,reason};
+       try{sessionStorage.setItem(guideKey+'-rejected',JSON.stringify(lastRejected));}catch{}
+    }
+    else rememberGuide(TradeRules.start(s,timing));
+ }
+ const visiblePosition=tracked&&!tracked.finished?tracked:null;
+ let mark=timing?.stage==='ready'?null:timing;
+ if(tracked)mark=visiblePosition&&!tracked.entryClosed?tracked.timing:null;
+ chart.setGuides(mark,visiblePosition,s.time);
+ const message=guideMessage(timing,tracked,s,now,current);
+ showGuideMessage(message);
+ showGuideNumbers(s,timing,tracked,true);
+ if(tracked&&(message[0]==='ready'||message[0]==='exit'))guideAlert(tracked,message[1],message[2]);
+}
+
 $('compareOpen').onclick=()=>{
  const archive=view?.referenceData;
  if(!archive){toast('请等档案加载完成');return}
@@ -710,7 +888,7 @@ function draw(s){
  if(s.status==='waiting'&&!problem)problem='正在连接黄金行情。也可以打开历史回放查看已记录信号。';
  if(s.status==='warming')problem='正在补齐连续 K 线，预热完成后自动恢复。';
  $('warning').textContent=problem;$('warning').hidden=!problem;
- $('foot').textContent=s.source+' · '+(archive?'按 UTC 分桶，图表显示北京时间 · 终端一致性按导入区间核验':replay?'按历史时间逐步呈现':'页面打开时监测 · 仅供模拟研究');
+ $('foot').textContent=s.source+' · '+(archive?'按 UTC 分桶，图表显示北京时间 · 终端一致性按导入区间核验':replay?'按历史时间逐步呈现':'历史预警标为回算 · 信号跟踪只在页面运行期间更新');
  if(replay){
     const opts=Object.entries(s.days);
     if(!$('day').options.length)$('day').innerHTML=opts.reverse().map(([k])=>'<option>'+k+'</option>').join('');
@@ -723,11 +901,11 @@ function draw(s){
     if(!nextReplayTime(s))pause();
  }
  drawChart();requestMinuteChart();
- if(!archive){renderSignal(s);renderRows();renderNextCandle(s);notify(s)}
+ if(!archive){renderSignal(s);renderRows();notify(s)}
  clock();
 }
 function clock(){
- renderOrderCheck();
+ renderTradeGuide();
  if(!view)return;
  if(view.status==='archive'){
     const age=Math.max(0,Math.floor((Date.now()/1000-view.time)/60));
@@ -739,7 +917,6 @@ function clock(){
  if(mode!=='replay'&&view.status==='open'&&n-view.time>10){
     view.status='stale';draw(view);return;
  }
- if(mode==='public'&&Math.floor(n/300)!==Math.floor(view.time/300))renderNextCandle(view);
  const wait=chartSeconds-((view.status==='open'?Math.max(n,view.time):n)%chartSeconds);
  $('countdown').textContent=['open','replay'].includes(view.status)?(chartSeconds===60?'1 分钟收盘 ':'收盘 ')+pad(Math.floor(wait/60))+':'+pad(wait%60):'已暂停';
 }
@@ -770,9 +947,8 @@ async function refresh(force=false,jump=false){
        $('blank').textContent='等待 Exness 官方档案';return;
     }
     if(view)view.status='stale';
-    renderOrderCheck();
     renderSignal(view||{status:'stale',bars:[],alerts:[]});
-    renderNextCandle(null);
+    renderTradeGuide();
     if(!view)$('blank').textContent='正在重试，可先查看历史回放';
     $('status').textContent='连接中断';$('status').className='pill stale';
     $('warning').hidden=false;$('warning').textContent='行情加载失败，正在重试。可先查看历史回放。';
@@ -782,7 +958,6 @@ function switchPage(next){
  if(next!=='log'||mode==='archive'){
     const feed=next==='replay'?'replay':next==='archive'?'archive':cfg.feed;
     if(feed!==mode){
-       fixedCheck=null;
        view=null;mode=feed;online=false;resetMinuteView();forecastCache=null;
        if(mode==='mt4')chartSeconds=300;
        chart.setData([],[],count);$('tbody').replaceChildren();$('active').replaceChildren();
@@ -796,9 +971,8 @@ function switchPage(next){
  }
  tab=next;pause();pageIndex=0;
  referenceLayout();
- renderOrderCheck();
+ renderTradeGuide();
  for(const name of ['live','archive','log','replay'])$(name).classList.toggle('active',name===tab);
- renderNextCandle(view);
  $('logTitle').hidden=$('statcards').hidden=tab!=='log';
  $('board').hidden=$('all').hidden=tab==='log';
  $('player').hidden=tab!=='replay';
