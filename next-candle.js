@@ -1,4 +1,4 @@
-// 只用已收盘 M5 推算当前或下一根 K 线。报价和 K 线由同一行情源的调用方传入。
+// current / estimate 保留原有五分钟近邻口径。analyze 评估同一来源的一分钟或五分钟线。
 window.GoldNextCandle = (() => {
   const period = 300, neighbors = 40, validationSize = 80;
 
@@ -117,5 +117,242 @@ window.GoldNextCandle = (() => {
     return forecast(bars,quoteTime,nowSeconds,1);
   }
 
-  return Object.freeze({estimate,current});
+  // 固定规则只使用观察时刻已知的 25 根连续收盘线。参数来自 2022–2024 年开发段。
+  // 一分钟本根还要求振幅达到 24 根平均振幅的 1.5 倍。没有方向时不输出投票概率。
+  const rules = {
+    60: [
+      {span:6, edge:.2, wide:true, method:'6 根区间边缘大振幅回摆'},
+      {span:24, edge:.025, method:'24 根区间极端收盘回摆'}
+    ],
+    300: [
+      {span:12, edge:.05, method:'12 根区间边缘回摆'},
+      {span:24, edge:.05, method:'24 根区间边缘回摆'}
+    ]
+  };
+
+  function decision(bars, i, seconds, steps) {
+    const end=bars[i];
+    if(i<79 || end.t-bars[i-24].t!==24*seconds) return null;
+    const rule=rules[seconds][steps-1];
+    let high=end.h,low=end.l,range=0,balance=0;
+    for(let j=0;j<25;j++) {
+      const bar=bars[i-j];
+      if(j<rule.span) {
+        high=Math.max(high,bar.h);
+        low=Math.min(low,bar.l);
+      }
+      if(j<24) range+=bar.h-bar.l;
+      balance+=Math.sign(bar.c-bar.o);
+    }
+    const width=high-low;
+    const atEdge=width<=0 ? 0 :
+      end.c>=high-width*rule.edge ? -1 : end.c<=low+width*rule.edge ? 1 : 0;
+    const wide=!rule.wide || end.h-end.l>=range/16;
+    return {side:wide?atEdge:0,atEdge,baseline:Math.sign(balance)||1,tie:balance===0};
+  }
+
+  function analyze(bars,quoteTime,nowSeconds,seconds) {
+    const validPeriod=seconds===60||seconds===300;
+    const bucket=validPeriod && Number.isFinite(quoteTime) && quoteTime>0 ?
+      Math.floor(quoteTime/seconds)*seconds : null;
+    const empty=steps=>{
+      const targetOpen=bucket==null?null:bucket+(steps-1)*seconds;
+      return {available:false,reason:'',side:0,asOf:bucket,targetOpen,
+        targetClose:targetOpen==null?null:targetOpen+seconds,period:seconds,
+        method:validPeriod?rules[seconds][steps-1].method:'',weakEvidence:steps===2,
+        validationCases:0,validationTotal:0,validationHits:0,baselineHits:0,
+        baselineTies:0,validationFlat:0,coverage:0,validationRate:null,baselineRate:null};
+    };
+    const pair={current:empty(1),next:empty(2)};
+    const fail=reason=>{pair.current.reason=pair.next.reason=reason;return pair};
+    if(!validPeriod) return fail('仅支持 1 分钟和 5 分钟周期');
+    if(bucket==null || !Number.isFinite(nowSeconds) || nowSeconds<quoteTime ||
+       nowSeconds-quoteTime>10 || Math.floor(nowSeconds/seconds)*seconds!==bucket) {
+      return fail('报价过期或时段未对齐，等待更新');
+    }
+    if(!Array.isArray(bars)) return fail('缺少历史行情');
+    const limit=seconds===60?299:287, closed=[];
+    let lastTime=bucket,source=null;
+    // 忽略进行中的 K 线和此后数据。缺少有效报价的分钟保留断点，不插值补齐。
+    for(let j=bars.length-1;j>=0 && closed.length<limit;j--) {
+      const row=bars[j],array=Array.isArray(row),t=array?row[0]:row?.t;
+      if(t>=bucket) continue;
+      if(!Number.isSafeInteger(t)||t<=0||t%seconds!==0||t>=lastTime) return fail('历史时间或顺序异常');
+      lastTime=t;
+      if(row.sampledOnly || row.partialStart || row.partial || row.incomplete || row.isOpen ||
+         row.complete===false || row.closed===false || row.isClosed===false) continue;
+      if(row.source!=null) {
+        if(source!=null && source!==row.source) return fail('行情来源不一致');
+        source=row.source;
+      }
+      const b=array?{t,o:row[1],h:row[2],l:row[3],c:row[4]}:row;
+      const count=array?row[5]:row.tickVolume;
+      if(![b.o,b.h,b.l,b.c].every(Number.isFinite) || b.l<=0 ||
+         b.l>Math.min(b.o,b.c) || b.h<Math.max(b.o,b.c) ||
+         (count!=null && (!Number.isSafeInteger(count)||count<=0))) return fail('历史报价不完整');
+      closed.push(b);
+    }
+    closed.reverse();
+    const last=closed.length-1;
+    if(last<79) return fail('等待至少 80 根完整收盘线');
+    if(closed[last].t!==bucket-seconds || closed[last].t-closed[last-24].t!==24*seconds) {
+      return fail('等待最近 25 根连续收盘线');
+    }
+    for(const [steps,result] of [[1,pair.current],[2,pair.next]]) {
+      const live=decision(closed,last,seconds,steps);
+      result.available=true;
+      result.side=live.side;
+      result.baseline=live.baseline;
+      result.reason=!live.atEdge ? '收盘位置未到区间边缘' :
+        !live.side ? '末根振幅未达到近 24 根均幅的 1.5 倍' :
+        result.weakEvidence ? '提前一根的历史优势较弱，仅供观察' : '区间边缘出现回摆条件';
+      // 最近 180 个已知目标。每次重放同一规则，预测时点以后的价格只用于核对结果。
+      for(let i=Math.max(79,last-steps-179);i+steps<=last;i++) {
+        const target=closed[i+steps];
+        if(target.t-closed[i].t!==steps*seconds) continue;
+        result.validationCases++;
+        const past=decision(closed,i,seconds,steps);
+        if(!past?.side) continue;
+        const actual=Math.sign(target.c-target.o);
+        result.validationTotal++;
+        if(!actual) result.validationFlat++;
+        if(past.tie) result.baselineTies++;
+        if(actual===past.side) result.validationHits++;
+        if(actual===past.baseline) result.baselineHits++;
+      }
+      result.coverage=result.validationCases?result.validationTotal/result.validationCases:0;
+      if(result.validationTotal) {
+        result.validationRate=result.validationHits/result.validationTotal;
+        result.baselineRate=result.baselineHits/result.validationTotal;
+      }
+    }
+    return pair;
+  }
+
+  return Object.freeze({estimate,current,analyze});
+})();
+
+// 只由 ScoreCM 实时看板调用。每个周期保留最近 360 次现场提示，浏览器禁用存储时仅本页统计。
+// 每行依次是发出秒、当根开盘秒、当根方向及命中、下一根方向及命中。下一根目标固定后移一周期。
+window.GoldForecastLog = (() => {
+  const limit=360, memory=new Map();
+  const supported=p=>p===60||p===300;
+  const side=x=>x===0||x===1||x===-1;
+  const key=p=>'gold-scorecm-forecast-live-v1-'+p;
+
+  function decode(raw,p) {
+    if(!raw || raw.length>65536) return [];
+    let data;
+    try { data=JSON.parse(raw); } catch { return []; }
+    if(!Array.isArray(data)) return [];
+    const rows=[];
+    for(const row of data.slice(-limit)) {
+      if(!Array.isArray(row)||row.length!==6) continue;
+      const [at,target]=row;
+      if(!Number.isSafeInteger(at)||!Number.isSafeInteger(target)||target<=0||target%p!==0 ||
+          at<target||at>=target+15||rows.at(-1)?.[1]>=target) continue;
+      if(![2,4].every(j=>side(row[j]) && (row[j+1]===null || (row[j]!==0&&typeof row[j+1]==='boolean')))) continue;
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function state(p) {
+    if(!supported(p)) return {rows:[]};
+    let log=memory.get(p);
+    if(!log) {
+      log={rows:[],raw:null,local:true};
+      memory.set(p,log);
+    }
+    if(log.local) {
+      try {
+        const raw=window.localStorage.getItem(key(p));
+        if(raw!==log.raw) {log.rows=decode(raw,p);log.raw=raw}
+      } catch { log.local=false; }
+    }
+    return log;
+  }
+
+  function save(p,log) {
+    if(!log.local) return;
+    try {
+      log.raw=JSON.stringify(log.rows);
+      window.localStorage.setItem(key(p),log.raw);
+    } catch { log.local=false; }
+  }
+
+  function summary(rows) {
+    function count(j) {
+      const x={hits:0,total:0,cases:rows.length,unresolved:0};
+      for(const row of rows) {
+        if(!row[j]) continue;
+        if(row[j+1]===null) x.unresolved++;
+        else {x.total++;if(row[j+1]) x.hits++}
+      }
+      return x;
+    }
+    return {current:count(2),next:count(4)};
+  }
+
+  function live(row) {
+    return row && !row.replay && !row.archive && !row.historical && !row.delayed &&
+      (row.source==null || ['Biquote · ScoreCM','ScoreCM','ScoreCM.com'].includes(row.source)) &&
+      (row.mode==null || row.mode==='public' || row.mode==='live');
+  }
+
+  function observations(rows,p,bucket) {
+    if(!Array.isArray(rows)||!live(rows)) return null;
+    const actual=new Map();
+    let last=bucket;
+    for(let i=rows.length-1;i>=0&&actual.size<(p===60?299:287);i--) {
+      const row=rows[i],tuple=Array.isArray(row),t=tuple?row[0]:row?.t;
+      if(t>=bucket) continue;
+      if(!live(row)||!Number.isSafeInteger(t)||t<=0||t%p!==0||t>=last) return null;
+      last=t;
+      if(row.isOpen||row.partial||row.incomplete||row.sampledOnly||row.partialStart||
+         row.complete===false||row.closed===false||row.isClosed===false) continue;
+      const [,o,h,l,c,ticks]=tuple?row:[t,row.o,row.h,row.l,row.c,row.tickVolume];
+      if(![o,h,l,c].every(Number.isFinite)||l<=0||l>Math.min(o,c)||h<Math.max(o,c)||
+         (ticks!=null&&(!Number.isSafeInteger(ticks)||ticks<=0))) continue;
+      actual.set(t,Math.sign(c-o));
+    }
+    return actual.size>=80&&actual.has(bucket-p)?actual:null;
+  }
+
+  function record(p,candles,pair,quoteTime,now) {
+    const log=state(p),rows=log.rows;
+    const bucket=Math.floor(now/p)*p;
+    if(!supported(p)||!Number.isFinite(now)||!Number.isFinite(quoteTime)||quoteTime<=0||
+       quoteTime>now||now-quoteTime>10||quoteTime<bucket||!live(pair)) return summary(rows);
+    const actual=observations(candles,p,bucket);
+    if(!actual) return summary(rows);
+    let dirty=false;
+    for(const row of rows) {
+      const t=row[1];
+      // 不按行号推测缺失的时段。下一根必须连同中间一根都已收盘，平盘作为未命中。
+      if(t>=bucket||!actual.has(t)) continue;
+      if(row[2]&&row[3]===null) {
+        row[3]=actual.get(t)===row[2];dirty=true;
+      }
+      if(row[4]&&row[5]===null&&actual.has(t+p)) {
+        row[5]=actual.get(t+p)===row[4];dirty=true;
+      }
+    }
+    // 仅在当前时段前 15 秒锁定当时首次可计算的两个结果。观望同样锁定，不事后择优。
+    if(now-bucket<15 && (!rows.length||rows.at(-1)[1]<bucket)) {
+      const valid=(r,t)=>live(r)&&r.available===true&&r.period===p&&r.asOf===bucket&&
+        r.targetOpen===t&&r.targetClose===t+p&&side(r.side);
+      let ready=valid(pair.current,bucket)&&valid(pair.next,bucket+p);
+      for(let n=1;ready&&n<=25;n++) ready=actual.has(bucket-n*p);
+      if(ready) {
+        rows.push([Math.floor(now),bucket,pair.current.side,null,pair.next.side,null]);
+        if(rows.length>limit) rows.shift();
+        dirty=true;
+      }
+    }
+    if(dirty) save(p,log);
+    return summary(rows);
+  }
+
+  return Object.freeze({record,stats:p=>summary(state(p).rows)});
 })();

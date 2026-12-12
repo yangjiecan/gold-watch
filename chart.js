@@ -9,10 +9,12 @@
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const price = value => value.toFixed(2);
   const clock = time => new Date((time + 8 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ');
+  const eventClock = time => time % 60 ? clock(time) + ':' + String(time % 60).padStart(2, '0') : clock(time);
   const color = bar => bar.c >= bar.o ? UP : DOWN;
   // 信号色遵循指标图例，独立于单根蜡烛的涨跌色。
   const LONG = { direction: '上破', edge: '#AA3B31', fill: 'rgba(224, 79, 62, .16)', tint: '#FCF0EE' };
   const SHORT = { direction: '下破', edge: '#36733B', fill: 'rgba(65, 151, 69, .16)', tint: '#EDF6EE' };
+  const INVALID = { edge: '#87929C', fill: 'rgba(112, 125, 138, .035)', tint: '#F0F3F5' };
   const PENDING = '#B27B1A';
   const PREVIEW_RAILS = { upper: '#C9514B', lower: '#4779B4', mid: '#A1ACB5' };
 
@@ -71,6 +73,56 @@
     }
     return zones;
   }
+
+  // 策略可能使用更长的预热历史，按收盘时间定位，不直接复用外部数组下标。
+  function nativeSignals(bars, input, period, asOf) {
+    const result = new Map();
+    for (const zone of input) {
+      if (zone?.period !== period || (zone.side !== 1 && zone.side !== -1) ||
+          !Number.isSafeInteger(zone.time) || zone.time % period) continue;
+      const end = zone.time - period;
+      const index = indexAtOrAfter(bars, end);
+      if (index < 5 || bars[index]?.t !== end) continue;
+      const candles = bars.slice(index - 5, index + 1);
+      const start = end - 5 * period;
+      if (candles.some((b, j) => b.t !== start + j * period || b.sampledOnly || b.partialStart)) continue;
+      const prior = candles.slice(0, 5);
+      const high = Math.max(...prior.map(b => b.h));
+      const low = Math.min(...prior.map(b => b.l));
+      const close = bars[index].c;
+      if (![high, low, close].every(Number.isFinite) || high <= low) continue;
+      const z = { period, index, start, end, high, low, close, time: zone.time, side: zone.side,
+        trendAligned: zone.trendAligned === true, quality: zone.quality, reason: zone.reason };
+      if (zone.quality === 'confirmed') {
+        const at = zone.confirmedAt;
+        const open = Math.floor((at - 1) / period) * period;
+        const bar = bars[indexAtOrAfter(bars, open)];
+        if (!Number.isSafeInteger(at) || at <= zone.time || at % 60 ||
+            bar?.t !== open || bar.sampledOnly || bar.partialStart) {
+          z.quality = 'watch';
+          z.reason = '等待完整的确认数据';
+        } else {
+          z.confirmedAt = at;
+          z.confirmPrice = zone.confirmPrice ?? (open + period === at ? bar.c : null);
+        }
+      } else if (zone.quality === 'invalid') {
+        z.invalidAt = Number.isSafeInteger(zone.invalidAt) && zone.invalidAt >= zone.time ? zone.invalidAt :
+          Number.isFinite(asOf) ? asOf : bars.at(-1).t + period;
+      } else if (zone.quality !== 'watch') continue;
+      result.set(zone.time, z);
+    }
+    return [...result.values()].sort((a,b) => a.time - b.time);
+  }
+
+  // 回放、向左翻页时只揭示当时已经发生的状态，原因和确认价也不能穿越到过去。
+  function stateAt(z, cutoff) {
+    if (!(z.confirmedAt > cutoff || z.invalidAt > cutoff)) return z;
+    const {confirmedAt, confirmPrice, invalidAt, reason, ...watch} = z;
+    return {...watch, quality: 'watch'};
+  }
+
+  const zoneColor = z => z.quality === 'invalid' ? INVALID : z.side > 0 ? LONG : SHORT;
+  const trendLabel = z => z.period === 60 ? '5分钟顺势' : '30分钟顺势';
 
   function segment(ctx, x, y, x2, y2) {
     ctx.beginPath();
@@ -134,12 +186,14 @@
       this.reference = options.reference === true;
       this.preview = options.preview === true;
       this.bars = bars || [];
-      this.projectMinutes = period === 60 && Array.isArray(options.zoneBars);
+      const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
+      this.nativeZones = Array.isArray(options.nativeZones) && !this.preview
+        ? nativeSignals(this.bars, options.nativeZones, period, asOf) : null;
+      this.projectMinutes = !this.nativeZones && period === 60 && Array.isArray(options.zoneBars);
       this.historyMarkers = this.reference || this.projectMinutes;
       this.alerts = period === 300 && !this.preview && !this.reference ? alerts || [] : [];
       const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
-      const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
-      this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
+      if (!this.nativeZones) this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
       this.setGuides(options.timing, options.position, asOf, false);
       this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
@@ -168,14 +222,23 @@
     }
 
     setGuides(timing, position, asOf = this.asOf, redraw = true) {
+      const boundary = this.nativeZones && (!redraw || this.nativeZones.some(z => {
+        const resolved = z.confirmedAt ?? z.invalidAt;
+        return (z.time <= this.asOf) !== (z.time <= asOf) || (resolved <= this.asOf) !== (resolved <= asOf);
+      }));
+      if (boundary) {
+        this.zones = this.nativeZones.filter(z => z.time <= asOf).map(z => stateAt(z, asOf));
+      }
       this.asOf = asOf;
+      if (timing && (this.nativeZones || timing.period != null) && timing.period !== this.periodSeconds) timing = null;
+      if (position && (this.nativeZones || position.period != null) && position.period !== this.periodSeconds) position = null;
       const live = !this.reference && !this.preview && Number.isFinite(asOf) && this.bars.length;
       const zone = this.zones.at(-1);
       const current = live && timing && zone && zone.time === timing.zoneTime &&
         timing.side === zone.side && zone.time <= asOf;
-      const watching = current && ['watch', 'touched'].includes(timing.stage) &&
+      const watching = current && (!this.nativeZones || zone.quality === 'watch') && ['watch', 'touched'].includes(timing.stage) &&
         asOf < timing.deadline && Number.isFinite(timing.level) && timing.level > 0;
-      const ready = current && timing.stage === 'ready' && timing.confirmedAt > zone.time &&
+      const ready = !this.nativeZones && current && timing.stage === 'ready' && timing.confirmedAt > zone.time &&
         timing.confirmedAt <= asOf && timing.confirmedAt % 60 === 0 &&
         Number.isFinite(timing.confirmPrice) && timing.confirmPrice > 0;
       const plan = live && position && Number.isFinite(position.start) && position.start <= asOf && Math.abs(position.side) === 1 &&
@@ -191,7 +254,7 @@
       const marker = ready ? { side: zone.side, time: timing.confirmedAt, close: timing.confirmPrice,
         high: zone.high, low: zone.low, trendAligned: zone.trendAligned, pullback: true } : null;
       const key = JSON.stringify([lines, marker]);
-      if (this.guideKey === key) return;
+      if (this.guideKey === key && !boundary) return;
       this.guideKey = key;
       this.guideLines = lines;
       this.entryMarker = marker;
@@ -252,11 +315,16 @@
         target = (z.time - available[0].t) / 60 - 1;
       }
       const total = this.totalSlots();
-      const minimum = minute ? 31 : 6;
+      const zoneStart = Math.max(0, target - (this.projectMinutes ? 29 : 5));
+      if (z.confirmedAt) {
+        const open = Math.floor((z.confirmedAt - 1) / this.periodSeconds) * this.periodSeconds;
+        const i = indexAtOrAfter(this.bars, open);
+        if (this.bars[i]?.t === open) target = minute ? (open - this.bars[0].t) / 60 : i;
+      }
+      const minimum = Math.max(this.projectMinutes ? 31 : 6, target - zoneStart + 1);
       this.span = Math.min(total, Math.max(this.span, minimum));
       const right = total - this.offset - 1;
       const left = right - this.span + 1;
-      const zoneStart = Math.max(0, minute ? target - 29 : target - 5);
       if (zoneStart < left || target > right) {
         this.offset = clamp(total - target - 1, 0, this.maxOffset());
       } else {
@@ -273,9 +341,9 @@
       for (const z of this.zones) {
         if (z.time > cutoff || z.time <= bars[0].t || z.start > bars.at(-1).t) continue;
         if (!this.projectMinutes) {
-          const left = Math.max(0, z.index - firstIndex - 5);
-          const confirmSlot = z.index - firstIndex;
-          result.push({ ...z, confirmSlot, spans: confirmSlot > left ? [[left, confirmSlot]] : [] });
+          const confirmSlot = this.periodSeconds === 60 ? (z.end - startTime) / 60 : z.index - firstIndex;
+          const left = Math.max(0, confirmSlot - 5);
+          result.push({ ...stateAt(z, cutoff), confirmSlot, spans: confirmSlot > left ? [[left, confirmSlot]] : [] });
           continue;
         }
         // 只在有分钟报价的区段投影；空白分钟保留横轴距离。
@@ -295,6 +363,28 @@
         if (spans.length || confirmSlot !== null) result.push({ ...z, confirmSlot, spans });
       }
       return result;
+    }
+
+    // M5 的收回确认来自真实的 M1 收盘。横坐标按该根 M5 内已经过的时间定位。
+    // 突破柱可能已离开视口，后续确认点仍独立可见，缺口处不借用相邻价格。
+    visiblePullbacks(bars, startTime, cutoff) {
+      if (!this.nativeZones || !bars.length) return [];
+      const period = this.periodSeconds;
+      const found = [];
+      for (const z of this.zones) {
+        const at = z.confirmedAt;
+        if (z.quality !== 'confirmed' || at > cutoff || at <= bars[0].t) continue;
+        const open = Math.floor((at - 1) / period) * period;
+        const index = indexAtOrAfter(bars, open);
+        const bar = bars[index];
+        if (bar?.t !== open || bar.sampledOnly || bar.partialStart) continue;
+        const close = z.confirmPrice;
+        if (!Number.isFinite(close)) continue;
+        const confirmSlot = period === 60 ? (open - startTime) / 60 : index;
+        found.push({...z, pullback: true, breakoutTime: z.time, breakoutPrice: z.close,
+          time: at, close, confirmSlot, pointSlot: confirmSlot + (at - open) / period - .5 });
+      }
+      return found;
     }
 
     reset() {
@@ -430,7 +520,9 @@
       const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
       const bars = this.bars.slice(first, end);
       const endTime = minuteView ? startTime + (length - 1) * 60 : bars.at(-1).t;
-      const zones = this.visibleZones(bars, startTime, first, endTime + this.periodSeconds);
+      const cutoff = this.nativeZones && !this.offset ? this.asOf : endTime + this.periodSeconds;
+      const zones = this.visibleZones(bars, startTime, first, cutoff);
+      const pullbacks = this.visiblePullbacks(bars, startTime, cutoff);
       const step = (right - left - Math.min(26, right * 0.05)) / length;
       let min = Infinity;
       let max = -Infinity;
@@ -453,6 +545,10 @@
           max = Math.max(max, z.close);
         }
       }
+      for (const marker of pullbacks) {
+        min = Math.min(min, marker.close);
+        max = Math.max(max, marker.close);
+      }
       if (!bars.length) min = max = this.bars[first].c;
       // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
       const margin = Math.max((max - min) * 0.04, 0.05);
@@ -464,9 +560,10 @@
       max += pad;
       const slotX = slot => left + (slot + 0.5) * step;
       const x = minuteView ? i => slotX((bars[i].t - startTime) / 60) : slotX;
-      const top = (!minuteView || this.projectMinutes) && height >= 180 && right >= 190 ? 24 : 0;
+      const top = (!minuteView || this.projectMinutes || this.nativeZones) && height >= 180 && right >= 190
+        ? this.nativeZones && right < 400 ? 42 : 24 : 0;
       const y = v => top + 14 + (max - v) / (max - min) * (bottom - top - 28);
-      this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, slotX, startTime };
+      this.layout = { left, right, top, bottom, length, step, min, max, x, y, first, zones, pullbacks, slotX, startTime };
       this.onViewport?.({
         start: minuteView ? startTime : bars[0].t,
         end: endTime,
@@ -514,8 +611,12 @@
         ctx.textAlign = 'center';
         ctx.fillText(price(latest.c), (width + right) / 2, py);
       }
-      const occupied = this.drawConfirmations(bars);
-      if (!this.offset && this.guideLines.length) this.drawGuideLines(occupied);
+      const occupied = [];
+      const guides = !this.offset && this.guideLines.length;
+      // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。
+      if (guides && this.nativeZones) this.drawGuideLines(occupied);
+      this.drawConfirmations(bars, occupied);
+      if (guides && !this.nativeZones) this.drawGuideLines(occupied);
       if (this.hover) this.drawCrosshair(bars);
     }
 
@@ -567,10 +668,10 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.font = '500 12px ' + FONT;
-      const history = this.historyMarkers;
+      const history = this.historyMarkers || !!this.nativeZones;
       if (history) {
         ctx.fillStyle = MUTED;
-        ctx.fillText('5 分钟', 9, 13);
+        ctx.fillText(this.nativeZones && this.periodSeconds === 60 ? '1 分钟' : '5 分钟', 9, 13);
       }
       for (const [i, style] of [LONG, SHORT].entries()) {
         const x = (history ? 53 : 9) + i * (this.preview ? 76 : 65);
@@ -579,7 +680,12 @@
         const label = (this.preview ? '候选' : '') + style.direction;
         ctx.fillText((i ? '↓ ' : '↑ ') + label, x + 15, 13);
       }
-      if (!this.preview && !history && this.layout.right >= 225) {
+      if (this.nativeZones) {
+        const narrow = this.layout.top === 42;
+        ctx.fillStyle = '#5C6976';
+        ctx.font = '11px ' + FONT;
+        ctx.fillText('虚线观察 · 实框确认 · 灰框失效', narrow ? 9 : 192, narrow ? 32 : 13);
+      } else if (!this.preview && !history && this.layout.right >= 225) {
         ctx.fillStyle = PENDING;
         ctx.fillText('△ 待确认', 141, 13);
       }
@@ -592,18 +698,21 @@
       ctx.save();
       for (const z of zones) {
         const long = z.side === 1;
-        const style = long ? LONG : SHORT;
+        const style = zoneColor(z);
+        const watch = z.quality === 'watch', invalid = z.quality === 'invalid';
+        ctx.setLineDash(watch ? [4, 3] : invalid ? [2, 3] : []);
         const top = y(z.high), bottom = y(z.low);
         for (const [start, end] of z.spans) {
           const left = slotX(start) - step / 2;
           const right = slotX(end) - step / 2;
           ctx.fillStyle = style.fill;
+          ctx.globalAlpha = watch ? .45 : 1;
           ctx.fillRect(left, top, right - left, bottom - top);
           ctx.strokeStyle = style.edge;
-          ctx.lineWidth = 1;
-          ctx.globalAlpha = .55;
+          ctx.lineWidth = z.quality === 'confirmed' ? 1.4 : 1;
+          ctx.globalAlpha = z.quality ? (invalid ? .65 : .8) : .55;
           ctx.strokeRect(left, top, right - left, bottom - top);
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = invalid ? .55 : watch ? .78 : 1;
           const edge = long ? top : bottom;
           segment(ctx, left, edge, right, edge);
         }
@@ -612,16 +721,17 @@
     }
 
     zoneTitle(z) {
+      if (z.period && z.pullback) return '收回确认';
       if (z.pullback) return z.side > 0 ? '多头确认' : '空头确认';
       const direction = z.side > 0 ? LONG.direction : SHORT.direction;
+      if (z.period) return direction + (z.quality === 'watch' ? '观察' : '');
       return this.preview ? '候选' + direction : direction + '确认';
     }
 
-    drawConfirmations(bars) {
+    drawConfirmations(bars, placed = []) {
       const { ctx } = this;
       const { left, right, top, bottom, slotX, y, zones, startTime } = this.layout;
-      const placed = [];
-      let markers = zones;
+      let markers = this.nativeZones ? [...zones, ...this.layout.pullbacks].sort((a,b) => a.time - b.time) : zones;
       if (!this.offset && this.entryMarker) {
         // 收盘时刻归前一根。M1 遇缺口时，绝不能把确认挪到相邻蜡烛。
         const at = this.entryMarker.time;
@@ -634,6 +744,7 @@
           markers = [...zones, this.layout.pullback];
         }
       }
+      this.layout.markers = markers;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -641,14 +752,14 @@
       for (let i = markers.length - 1; i >= 0; i--) {
         const z = markers[i];
         if (z.confirmSlot === null || !Number.isFinite(z.close)) continue;
-        const px = slotX(z.confirmSlot), py = y(z.close);
+        const px = slotX(z.pointSlot ?? z.confirmSlot), py = y(z.close);
         if (py < top || py > bottom) continue;
-        const style = z.side > 0 ? LONG : SHORT;
+        const style = zoneColor(z);
         const title = this.zoneTitle(z);
-        const aligned = !this.preview && !z.pullback && z.trendAligned;
+        const aligned = !this.preview && !z.pullback && z.quality !== 'invalid' && z.trendAligned;
         ctx.font = '600 11px ' + FONT;
         const width = Math.ceil(Math.max(ctx.measureText(title).width,
-          aligned ? ctx.measureText('30分钟顺势').width : 0)) + 14;
+          aligned ? ctx.measureText(trendLabel(z)).width : 0)) + 14;
         const height = aligned ? 33 : 19;
         const bx = clamp(px - width / 2, left + 2, right - width - 2);
         for (const lift of [10, 32, 54]) {
@@ -668,7 +779,7 @@
             ctx.fillText(title, bx + width / 2, by + 9.5);
             if (aligned) {
               ctx.font = '10px ' + FONT;
-              ctx.fillText('30分钟顺势', bx + width / 2, by + 24);
+              ctx.fillText(trendLabel(z), bx + width / 2, by + 24);
             }
             break;
           }
@@ -799,17 +910,19 @@
       const { ctx, hover, width } = this;
       const { left, right, top, bottom, length, step, min, max, x, y, zones, startTime } = this.layout;
       if (hover.x < 0 || hover.x > right || hover.y < top || hover.y > bottom) return;
-      const markers = this.layout.pullback ? [...zones, this.layout.pullback] : zones;
+      const markers = this.layout.markers;
       const labelled = markers.findLast(z => {
         const b = z.labelBox;
-        return b && hover.x >= b.x && hover.x <= b.x + b.w && hover.y >= b.y && hover.y <= b.y + b.h;
+        if (b && hover.x >= b.x && hover.x <= b.x + b.w && hover.y >= b.y && hover.y <= b.y + b.h) return true;
+        return z.period && Math.abs(hover.x - this.layout.slotX(z.pointSlot ?? z.confirmSlot)) <= 5 &&
+          Math.abs(hover.y - y(z.close)) <= 6;
       });
       const slot = labelled?.confirmSlot ?? clamp(Math.floor((hover.x - left) / step), 0, length - 1);
       const time = startTime + slot * this.periodSeconds;
       const index = this.periodSeconds === 60 ? indexAtOrAfter(bars, time) : slot;
       const b = bars[index];
       if (!b || (this.periodSeconds === 60 && b.t !== time)) return;
-      const px = x(index);
+      const px = labelled?.pointSlot != null ? this.layout.slotX(labelled.pointSlot) : x(index);
       const value = max - (hover.y - top - 14) / (bottom - top - 28) * (max - min);
       ctx.strokeStyle = '#74838F';
       ctx.lineWidth = 1;
@@ -824,15 +937,31 @@
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
       ctx.fillText(price(value), (right + width) / 2, py);
-      ctx.fillText(clock(b.t), tx, bottom + 14);
+      ctx.fillText(clock(labelled?.period ? labelled.time : b.t), tx, bottom + 14);
       if (bottom - top < 115 || right < 138) return;
       const zone = labelled || markers.findLast(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const tipWidth = zone ? Math.min(164, right - 12) : 128;
+      const tipWidth = zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
       if (!zone) {
         rows = [['开盘', price(b.o)], ['最高', price(b.h)], ['最低', price(b.l)], ['收盘', price(b.c)]];
+      } else if (zone.period) {
+        const state = {watch: '观察中', confirmed: '已收回确认', invalid: '已失效'};
+        const direction = zone.side > 0 ? LONG.direction : SHORT.direction;
+        rows = [
+          [zone.period / 60 + ' 分钟' + direction, clock(zone.breakoutTime ?? zone.time)],
+          ['第六根收盘', (zone.breakoutPrice ?? zone.close).toFixed(3)],
+          ['五根最高', zone.high.toFixed(3)], ['五根最低', zone.low.toFixed(3)],
+          ['状态', state[zone.quality]]
+        ];
+        if (zone.confirmedAt) {
+          rows.push(['确认时间', clock(zone.confirmedAt)]);
+          if (Number.isFinite(zone.confirmPrice)) rows.push(['确认价', zone.confirmPrice.toFixed(3)]);
+        }
+        if (zone.invalidAt) rows.push(['失效时间', eventClock(zone.invalidAt)]);
+        if (zone.trendAligned) rows.push(['走势', trendLabel(zone)]);
+        if (zone.reason) rows.push(['原因', zone.reason]);
       } else {
         rows = [
           [this.zoneTitle(zone), clock(zone.time).slice(6)],
@@ -843,14 +972,15 @@
       }
       const rowHeight = Math.min(22, (bottom - top - 20) / rows.length);
       badge(ctx, bx, top + 6, tipWidth, 13 + rows.length * rowHeight, 'rgba(30, 44, 56, 0.94)', 7);
-      ctx.font = '12px ' + FONT;
+      ctx.font = (rowHeight < 16 ? '10px ' : '12px ') + FONT;
       for (const [i, [title, detail]] of rows.entries()) {
         ctx.fillStyle = '#C6D1DA';
         ctx.textAlign = 'left';
-        ctx.fillText(title, bx + 9, top + 23 + i * rowHeight);
+        const lineY = top + 12 + (i + .5) * rowHeight;
+        ctx.fillText(title, bx + 9, lineY);
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'right';
-        ctx.fillText(detail, bx + tipWidth - 9, top + 23 + i * rowHeight);
+        ctx.fillText(detail, bx + tipWidth - 9, lineY, Math.max(20, tipWidth - 25 - ctx.measureText(title).width));
       }
     }
   };

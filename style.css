@@ -161,6 +161,21 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .forecastRow span{font-size:13px}
 #currentEvidence{padding-bottom:10px;border-bottom:1px solid var(--border)}
 #nextCandleCard p{overflow-wrap:anywhere}
+#nextCandleCard .forecastRow b[data-side="1"]{color:#aa3b31}
+#nextCandleCard .forecastRow b[data-side="-1"]{color:#36733b}
+#forecastReview{border-top:1px solid var(--border);margin-top:12px;padding-top:10px;font-size:12.5px}
+#forecastReview summary,#otherGuide{color:#896017;font-weight:600;cursor:pointer}
+#forecastReview p{font-size:12px;line-height:1.65;white-space:pre-line;color:var(--sub);margin-top:7px}
+#otherGuide{display:block;text-align:left;margin-top:12px;font-size:13px;line-height:1.6}
+#guardStatus{padding:9px 11px;color:#80551a;background:var(--tint);border-radius:8px;line-height:1.6;margin:9px 0}
+#orderCheck .guideStats b{font-variant-numeric:tabular-nums}
+#sampleDetail{line-height:1.55}
+#tradeReview{font-size:12px;line-height:1.65;margin-top:9px}
+#tradeReview summary{font-size:13px;color:#896017;cursor:pointer;font-weight:600}
+#tradeReview p{margin-top:6px}
+#exitCounts{color:var(--ink);font-variant-numeric:tabular-nums}
+#tradeStrip[data-tone=observe]{color:#775319;background:var(--tint)}
+#signalCard[data-tone=observe] h3{color:#825915}
 @media(max-width:1020px){#orderCheck{padding:15px 16px}.guideSteps{gap:6px}.guideSteps>div{padding:7px}}
 @media(min-width:551px) and (max-width:820px){#orderCheck{margin-top:14px}}
 @media(max-width:650px){
