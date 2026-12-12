@@ -93,6 +93,10 @@
   }
 
   window.GoldChart = class GoldChart {
+    static zonesAt(bars, signals, asOf) {
+      return signalZones(bars, signals).filter(z => z.time <= asOf);
+    }
+
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
@@ -135,7 +139,7 @@
       this.alerts = period === 300 && !this.preview && !this.reference ? alerts || [] : [];
       const zoneBars = period === 300 ? this.bars : options.zoneBars || [];
       const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
-      this.zones = signalZones(zoneBars, options.signals || []).filter(z => z.time <= asOf);
+      this.zones = GoldChart.zonesAt(zoneBars, options.signals || [], asOf);
       this.showBands = period === 60 ? options.showBands === true : options.showBands !== false;
       const next = Math.max(1, Math.floor(count) || 96);
       const fitAll = options.fitAll === true;

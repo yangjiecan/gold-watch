@@ -485,6 +485,87 @@ function referenceLayout(){
  $('log').textContent='预警记录';
  $('source').textContent=ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':'Biquote · ScoreCM';
 }
+
+function elapsedText(seconds){
+ const mins=Math.floor(seconds/60);
+ if(mins>=60)return Math.floor(mins/60)+' 小时 '+mins%60+' 分';
+ return (mins?mins+' 分 ':'')+Math.floor(seconds%60)+' 秒';
+}
+
+function checkEstimate(side,entry,exitQuote){
+ const qty=$('checkQty').valueAsNumber;
+ const stop=$('checkStop').valueAsNumber,take=$('checkTake').valueAsNumber;
+ if(!Number.isFinite(qty)||qty<=0)return {error:'持仓量须大于零。'};
+ const loss=side*(entry-stop)*qty,profit=side*(take-entry)*qty;
+ const hasStop=$('checkStop').value!==''||$('checkStop').validity.badInput;
+ const hasTake=$('checkTake').value!==''||$('checkTake').validity.badInput;
+ const validStop=stop>0&&side*(exitQuote-stop)>0&&Number.isFinite(loss);
+ const validTake=take>0&&profit>0&&Number.isFinite(profit);
+ let error='';
+ if(hasStop&&!validStop){
+    error=side>0?'止损价须为正数且低于卖出价。':'止损价须高于买入价。';
+ }else if(hasTake&&!validTake){
+    error=side>0?'止盈价须高于买入价。':'止盈价须为正数且低于卖出价。';
+ }
+ return {error,loss:validStop?loss:null,profit:validTake?profit:null};
+}
+
+function renderOrderCheck(){
+ const card=$('orderCheck');
+ card.hidden=tab!=='live';
+ if(card.hidden)return;
+ const s=view,now=Math.floor(Date.now()/1000);
+ const quoted=Number.isFinite(s?.time)&&s.time>0&&Number.isFinite(s.bid)&&s.bid>0&&
+    Number.isFinite(s.ask)&&s.ask>=s.bid&&Number.isFinite(s.price)&&s.price>0;
+ const fresh=quoted&&online&&s.status==='open'&&!s.waitingForBar&&Math.abs(now-s.time)<=10;
+ const state=!s?'连接中':!online?'连接中断':s.waitingForBar?'同步中':
+    s.status==='open'&&!fresh?'报价延迟':statusText[s.status]||'等待报价';
+ const source=s?.source||(mode==='mt4'?'MT4':'Biquote · ScoreCM');
+ const updated=quoted?' · 北京 '+dateTime(s.time)+' · '+elapsedText(Math.max(0,now-s.time))+'前':'';
+ $('checkStamp').textContent=source.replace('Biquote · ','')+' · '+state+updated;
+ // 仅取同源的正式收盘信号。图表预览、平移和周期切换都不能改变模拟方向。
+ const zones=quoted&&chart.preview?GoldChart.zonesAt(s.bars,s.signals||[],s.time):chart.zones;
+ const zone=quoted?zones.at(-1):null;
+ const up=zone?.side===1;
+ $('checkSignal').textContent=zone?(up?'↑ 上破确认':'↓ 下破确认'):'等待确认';
+ $('checkSignal').dataset.side=zone?.side||'';
+ $('checkTrend').hidden=!zone?.trendAligned;
+ $('checkTime').textContent=zone?'北京 '+dateTime(zone.time).slice(0,11)+' · 至报价 '+elapsedText(s.time-zone.time):'';
+ $('checkRange').textContent=zone?'区间 '+fmt(zone.low)+'–'+fmt(zone.high):'';
+ $('checkClose').textContent=zone?(mode==='mt4'?'收盘卖价 ':'收盘中间价 ')+fmt(zone.close):'';
+ const delta=zone?s.price-zone.close:0;
+ $('checkMove').textContent=zone?'较确认 '+(delta>0?'+':'')+fmt(delta):'';
+ const autoLabel=zone?'跟随 · '+(up?'做多':'做空'):'跟随色块';
+ if($('checkAuto').textContent!==autoLabel)$('checkAuto').textContent=autoLabel;
+ const choice=$('checkSide').value;
+ const side=choice==='auto'?zone?.side:Number(choice);
+ const entry=side>0?s?.ask:s?.bid;
+ const exitQuote=side>0?s?.bid:s?.ask;
+ $('checkBid').textContent=quoted?fmt(s.bid):'—';
+ $('checkAsk').textContent=quoted?fmt(s.ask):'—';
+ $('checkSpread').textContent=quoted?fmt(s.ask-s.bid):'—';
+ $('checkEntryLabel').textContent=side?'模拟入场 · '+(side>0?'买入':'卖出'):'模拟入场价';
+ $('checkEntry').textContent=fresh&&side?fmt(entry):'—';
+ let result;
+ if(!fresh)result={error:state+'，'+(quoted?'显示最近报价，':'')+'暂停试算。'};
+ else if(!side)result={error:'暂无已确认色块，可手动选择方向。'};
+ else result=checkEstimate(side,entry,exitQuote);
+ $('checkLoss').textContent=result.loss>0?'−$'+fmt(result.loss,2):'—';
+ $('checkProfit').textContent=result.profit>0?'+$'+fmt(result.profit,2):'—';
+ $('checkNote').classList.toggle('attention',!!result.error);
+ $('checkNote').textContent=result.error||'按当前报价估算，已计点差，未计手续费和滑点。';
+}
+for(const field of ['checkSide','checkQty','checkStop','checkTake']){
+ $(field).addEventListener('input',renderOrderCheck);
+}
+function resetOrderCheck(){
+ $('checkSide').value='auto';
+ $('checkQty').value='1';
+ $('checkStop').value=$('checkTake').value='';
+ renderOrderCheck();
+}
+$('checkReset').onclick=resetOrderCheck;
+
 let forecastCache=null;
 function renderNextCandle(s){
  if(tab!=='live'||mode!=='public')return;
@@ -586,6 +667,7 @@ function draw(s){
  clock();
 }
 function clock(){
+ renderOrderCheck();
  if(!view)return;
  if(view.status==='archive'){
     const age=Math.max(0,Math.floor((Date.now()/1000-view.time)/60));
@@ -628,6 +710,7 @@ async function refresh(force=false,jump=false){
        $('blank').textContent='等待 Exness 官方档案';return;
     }
     if(view)view.status='stale';
+    renderOrderCheck();
     renderSignal(view||{status:'stale',bars:[],alerts:[]});
     renderNextCandle(null);
     if(!view)$('blank').textContent='正在重试，可先查看历史回放';
@@ -652,6 +735,7 @@ function switchPage(next){
  }
  tab=next;pause();pageIndex=0;
  referenceLayout();
+ renderOrderCheck();
  for(const name of ['live','archive','log','replay'])$(name).classList.toggle('active',name===tab);
  renderNextCandle(view);
  $('logTitle').hidden=$('statcards').hidden=tab!=='log';
