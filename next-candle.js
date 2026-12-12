@@ -233,7 +233,7 @@ window.GoldNextCandle = (() => {
 })();
 
 // 只由 ScoreCM 实时看板调用。每个周期保留最近 360 次现场提示，浏览器禁用存储时仅本页统计。
-// 末两项为提示时已收盘的 30 分钟和 1 小时方向。旧记录不补录大周期。
+// 第 7、8 项保存当时大周期方向；第 9、10 项为本根和下根双边报价差。旧记录不倒填。
 window.GoldForecastLog = (() => {
   const limit=360, memory=new Map();
   const supported=p=>p===60||p===300;
@@ -247,8 +247,10 @@ window.GoldForecastLog = (() => {
     if(!Array.isArray(data)) return [];
     const rows=[];
     for(const row of data.slice(-limit)) {
-      if(!Array.isArray(row)||![6,8].includes(row.length)) continue;
-      if(row.length===8&&!row.slice(6).every(x=>x===null||side(x)))continue;
+      if(!Array.isArray(row)||![6,8,10].includes(row.length)) continue;
+      if(row.length>=8&&!row.slice(6,8).every(x=>x===null||side(x)))continue;
+      if(row.length===10&&![8,9].every(j=>row[j]===null||
+        (Number.isFinite(row[j])&&row[j===8?2:4]!==0&&typeof row[j===8?3:5]==='boolean')))continue;
       const [at,target]=row;
       if(!Number.isSafeInteger(at)||!Number.isSafeInteger(target)||target<=0||target%p!==0 ||
           at<target||at>=target+15||rows.at(-1)?.[1]>=target) continue;
@@ -320,14 +322,43 @@ window.GoldForecastLog = (() => {
     return actual.size>=80&&actual.has(bucket-p)?actual:null;
   }
 
-  function record(p,candles,pair,quoteTime,now,context) {
+  // 每个周期只采集开头 15 秒内首次拿到的有效双边报价。上一个时段没有现场起点时不回填。
+  // 起点只留在本页内存；浏览器记录只增加已核对的净价差，不持久化原始买卖价。
+  function capture(log,p,q,bucket,now,at,newLock){
+    if(!q||q.source!=='Biquote · ScoreCM'||q.symbol!=='XAUUSD'||q.status!=='open'||q.waitingForBar||
+       !live(q)||q.time!==at||now-bucket>=15||![q.bid,q.ask,q.price].every(Number.isFinite)||
+       q.bid<=0||q.ask<q.bid||q.price<q.bid||q.price>q.ask)return false;
+    const old=log.sample;
+    if(old&&old.bucket>=bucket)return false;
+    const rows=log.rows;
+    let changed=false;
+    if(old?.bucket===bucket-p){
+      for(const [issue,index,side] of old.entries){
+        const row=rows.findLast(r=>r[1]===issue);
+        const pos=index===2?8:9;
+        if(!row||row[index]!==side||row[index+1]===null||row[pos]!=null)continue;
+        const net=side===1?q.bid-old.ask:old.bid-q.ask;
+        while(row.length<10)row.push(null);
+        row[pos]=Number(net.toFixed(6));
+        changed=true;
+      }
+    }
+    const entries=[];
+    if(newLock&&newLock[2])entries.push([bucket,2,newLock[2]]);
+    const prior=rows.findLast(r=>r[1]===bucket-p);
+    if(prior?.[4]&&prior[5]===null)entries.push([bucket-p,4,prior[4]]);
+    log.sample={bucket,bid:q.bid,ask:q.ask,entries};
+    return changed;
+  }
+
+  function record(p,candles,pair,quoteTime,now,context,quote) {
     const log=state(p),rows=log.rows;
     const bucket=Math.floor(now/p)*p;
     if(!supported(p)||!Number.isFinite(now)||!Number.isFinite(quoteTime)||quoteTime<=0||
        quoteTime>now||now-quoteTime>10||quoteTime<bucket||!live(pair)) return summary(rows);
     const actual=observations(candles,p,bucket);
     if(!actual) return summary(rows);
-    let dirty=false;
+    let dirty=false,newLock=null;
     for(const row of rows) {
       const t=row[1];
       // 不按行号推测缺失的时段。下一根必须连同中间一根都已收盘，平盘作为未命中。
@@ -353,12 +384,45 @@ window.GoldForecastLog = (() => {
           }
         }
         rows.push(row);
+        newLock=row;
         if(rows.length>limit) rows.shift();
         dirty=true;
       }
     }
+    if(capture(log,p,quote,bucket,now,quoteTime,newLock))dirty=true;
     if(dirty) save(p,log);
     return summary(rows);
+  }
+
+  // 读出真实锁定值。刷新、重新打开或行情商修订上一根时，不用重算的方向替换原提示。
+  function review(p,now){
+    if(!supported(p)||!Number.isFinite(now))return null;
+    const rows=state(p).rows.filter(r=>r[0]<=now);
+    const bucket=Math.floor(now/p)*p;
+    const last=rows.at(-1);
+    const lock=last?.[1]===bucket?{at:last[0],current:last[2],next:last[4]}:null;
+    function tally(j){
+      let skipped=0,pending=0,missing=0;
+      const results=[],net=[];
+      for(const row of rows){
+        if(!row[j]){skipped++;continue}
+        const close=row[1]+(j===2?1:2)*p;
+        if(close>now){pending++;continue}
+        if(row[j+1]!=null){
+          results.push(row[j+1]);
+          const delta=row[j===2?8:9];
+          if(Number.isFinite(delta))net.push(delta);
+        }
+        else if(now-close<15)pending++;
+        else missing++;
+      }
+      const recent=results.slice(-30),prior=results.slice(-60,-30);
+      return {skipped,pending,missing,total:results.length,hits:results.filter(Boolean).length,
+        priced:net.length,positive:net.filter(v=>v>0).length,mean:net.length?net.reduce((a,b)=>a+b,0)/net.length:null,
+        recent:recent.length===30?recent.filter(Boolean).length:null,
+        prior:prior.length===30?prior.filter(Boolean).length:null};
+    }
+    return {lock,cases:rows.length,current:tally(2),next:tally(4)};
   }
 
   function byContext(p){
@@ -366,7 +430,7 @@ window.GoldForecastLog = (() => {
     function split(i){
       const out={same:[0,0],opposite:[0,0],other:[0,0]};
       for(const row of rows){
-        if(row.length!==8 || !row[i] || row[i+1]===null || row[6]===null || row[7]===null)continue;
+        if(row.length<8 || !row[i] || row[i+1]===null || row[6]===null || row[7]===null)continue;
         const tally=row[6]!==row[7]||!row[6]?out.other:row[6]===row[i]?out.same:out.opposite;
         tally[1]++;if(row[i+1])tally[0]++;
       }
@@ -374,5 +438,5 @@ window.GoldForecastLog = (() => {
     }
     return {current:split(2),next:split(4)};
   }
-  return Object.freeze({record,stats:p=>summary(state(p).rows),byContext});
+  return Object.freeze({record,stats:p=>summary(state(p).rows),byContext,review});
 })();

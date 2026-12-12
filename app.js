@@ -722,7 +722,7 @@ function computeDirection(s,p,t,now,replay){
       pair=GoldNextCandle.analyze(rows,t,now,p);
       if(pair.current.available&&pair.next.available)forecastCache.set(key,pair);
    }
-   if(!replay)GoldForecastLog.record(p,rows,pair,t,now,macroAt(s,bucket));
+   if(!replay)GoldForecastLog.record(p,rows,pair,t,now,macroAt(s,bucket),s);
    return pair;
 }
 
@@ -739,9 +739,18 @@ function renderNextCandle(s,now,fresh){
        if(seconds===p)pair=value;
     }
  }
+ const review=replay?null:GoldForecastLog.review(p,now);
+ const locked=fresh&&pair?.current.available&&review?.lock;
+ if(locked){
+    const original=(name,r)=>r.side===locked[name]?r:{...r,side:locked[name],
+       reason:'上根行情有修订，沿用首次记录'};
+    pair={current:original('current',pair.current),next:original('next',pair.next)};
+ }
  renderMacro(s,t,fresh,replay,pair?.current.side||0);
  $('forecastTitle').textContent=periodText(p)+'方向';
  $('forecastSource').textContent=replay?'历史回放':'ScoreCM 实验';
+ $('forecastStamp').textContent=replay?'按回放时刻计算，不计现场成绩':!pair?.current.available?'':locked?
+   '北京 '+dateTime(locked.at).slice(-8)+' 已锁定 · 收盘后核验':'本时段补看 · 不计入现场成绩';
  const label=r=>r?.available?(r.side>0?'偏涨':r.side<0?'偏跌':'观望'):(s?.status==='closed'?'休市':'等待数据');
  for(const [id,r] of [['currentForecast',pair?.current],['nextDirection',pair?.next]]){
     $(id).textContent=label(r);
@@ -751,18 +760,23 @@ function renderNextCandle(s,now,fresh){
     (pair?.current.reason||(s?.status==='closed'?'开市后恢复核验':'等待新鲜且对齐的行情'));
  $('nextTarget').textContent=pair?.next.available?rangeOf(pair.next):'';
  $('nextEvidence').textContent=pair?.next.available?pair.next.reason:'';
- const stats=GoldForecastLog.stats(p);
+ $('forecastReview').hidden=replay;
+ if(replay)return;
  const aligned=GoldForecastLog.byContext(p);
  const summarize=r=>r[1]?r[0]+'/'+r[1]:'暂无';
  const byDirection=(name,row)=>name+' · 双顺 '+summarize(row.same)+'，双逆 '+summarize(row.opposite);
  $('contextEvidence').textContent='按当时大周期分组（命中 / 给方向）\n'+byDirection('本根',aligned.current)+'\n'+byDirection('下根',aligned.next)+'\n只计两周期都明确且方向一致的已核验提示。';
- const score=r=>r.total?r.hits+'/'+r.total+' 命中':'暂无已核验方向';
- $('forecastReview').hidden=replay;
- $('forecastReview').querySelector('summary').textContent='现场核验 · 本根 '+score(stats.current);
- const roll=(name,r)=>!r?.available?'':name+'提示 '+r.validationTotal+'/'+r.validationCases+' 次，命中 '+pct(r.validationHits,r.validationTotal)+'，多数基线 '+pct(r.baselineHits,r.validationTotal);
- $('rollEvidence').textContent=pair?.current.available?'最近已收盘数据回看\n'+roll('本根',pair.current)+'\n'+roll('下根',pair.next):'';
- const line=(name,r)=>name+' '+score(r)+' · 待核 '+r.unresolved+' · 观察时段 '+r.cases;
- $('forwardEvidence').textContent='ScoreCM 现场记录（最近 360 个时段）\n'+line('本根',stats.current)+'\n'+line('下根',stats.next);
+ const score=r=>!r.total?'等待核验':r.hits+'/'+r.total+' 命中'+(r.total>=30?'（'+pct(r.hits,r.total)+'）':'');
+ $('forecastReview').querySelector('summary').textContent='现场核验 · 本根 '+score(review.current);
+ const roll=(name,r)=>name+'有方向 '+r.validationTotal+'/'+r.validationCases+' 次，命中 '+r.validationHits+' 次，同期多数方向命中 '+r.baselineHits+' 次';
+ $('rollEvidence').textContent=pair?.current.available?'历史回看 · 按最新完整数据重算\n'+roll('本根',pair.current)+'\n'+roll('下根',pair.next):'';
+ const line=(name,r)=>name+' '+score(r)+'\n观望 '+r.skipped+' · 待核 '+r.pending+' · 缺失 '+r.missing;
+ $('forwardEvidence').textContent='本浏览器最近 '+review.cases+' 个锁定时段\n'+line('本根',review.current)+'\n'+line('下根',review.next);
+ const netLine=(name,r)=>name+(r.priced?'报价差为正 '+r.positive+'/'+r.priced+' 次，平均 '+(r.mean>0?'+':'')+fmt(r.mean)+' 美元/盎司':'等待两端报价');
+ $('netEvidence').textContent='扣点差后 · 仅核对有完整报价的预测\n'+netLine('本根',review.current)+'\n'+netLine('下根',review.next);
+ const change=(name,r)=>r.recent==null?'':name+'最近 30 次命中 '+r.recent+' 次'+(r.prior==null?'':'，此前 30 次命中 '+r.prior+' 次');
+ $('reviewChange').textContent=[change('本根',review.current),change('下根',review.next)].filter(Boolean).join('\n')||
+    '每项累积 30 次有方向且已核验的记录后，展示近期表现。';
 }
 
 const guideKey='gold-dual-37-v1';
@@ -933,6 +947,12 @@ function showGuideNumbers(s,z,p,active){
  $('checkTitle').textContent=periodText(chartSeconds)+(short?' · 短线观察与退出风险':' · 入场与平仓参考');
  $('zoneLabel').textContent=periodText(chartSeconds)+'突破';
  $('checkStamp').textContent='ScoreCM · '+(s?.time?'北京 '+dateTime(s.time):'等待报价');
+ const closed=s?.status==='closed'&&Number.isFinite(s.ask)&&s.ask>=s.bid&&s.bid>0;
+ $('costCheck').hidden=!active&&!closed;
+ $('spreadLabel').textContent=closed?'休市前最后点差':'当前点差';
+ $('quoteSpread').textContent=active||closed?fmt(s.ask-s.bid)+' 美元/盎司':'';
+ $('spreadNote').textContent=closed?'休市期间不作为可成交报价。':!active?'':p&&!p.gap?'跟踪价差已含买卖点差，无需重复扣除。':
+   '按看板买卖报价计算，实际成本以 MT4 为准。';
  $('zoneValue').dataset.side=z?.side||'';
  $('zoneValue').textContent=z?hm(z.time)+' '+sideText(z.side)+(z.trendAligned?' · 顺势':''):'等待色块';
  $('pullValue').textContent=z?.quality==='invalid'?'已失效':fmt(z?.level);
@@ -966,11 +986,15 @@ function showGuideNumbers(s,z,p,active){
     }
  }
  $('signalOdds').hidden=true;
- $('sampleLabel').textContent=short?'1 分钟历史观察':'5 分钟历史参考';
- $('sampleRate').textContent=short?'155 / 332 笔盈利':'74 / 126 笔盈利';
- $('sampleDetail').textContent=short?'2026 年复核每盎司 −228.46 美元，暂不作独立入场依据。':
-   '常规退出 58.7% · 保护退出 63.5% · 保护或 30 分钟逆向先到 61.1%，组合回撤较低。';
- $('guideNote').textContent=(short?'2026 年初':'2025 年初')+'至 2026-12-10 · Exness 历史报价，含点差，未计佣金和滑点。非本笔概率。';
+ $('sampleLabel').textContent=periodText(chartSeconds)+'色块筛选后 · 常规退出';
+ $('sampleRate').textContent=short?'314 / 634 笔盈利':'74 / 126 笔盈利';
+ $('sampleDetail').textContent=short?'两年合计每盎司 −193.98 美元，1 分钟只作观察。':
+    '两年合计每盎司 +120.94 美元，最大回撤 76.35 美元。';
+ $('guideNote').textContent='Exness 历史样本 · 2025 年初至 2026-12-10 · 平均入场点差 '+
+    (short?'0.208':'0.200')+' 美元/盎司。已计历史买卖价差，未计佣金和滑点。历史比例不能预测本笔盈利。';
+ $('historyCheck').textContent=short?
+    '历史入场点差范围 0.160–0.500 美元/盎司。634 笔中有 7 笔报价中断超过 10 秒。其余 627 笔中 309 笔盈利。2026 年单独复核 155 / 332 笔盈利，合计每盎司 −228.46 美元。':
+    '历史入场点差范围 0.160–0.360 美元/盎司。126 笔中只有 4 笔为 0.200，2026 年 52 笔平均为 0.257。7 笔报价中断超过 10 秒，其余 119 笔中 71 笔盈利。全样本改用保护退出为 80 / 126 笔盈利，保护或半小时逆向先到为 77 / 126 笔盈利。';
  if($('tradeReview').open)outcomeSummary(chartSeconds);
  const other=guideBook.get(short?300:60)?.p;
  $('otherGuide').hidden=!other||!!other.finished;

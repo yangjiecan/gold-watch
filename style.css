@@ -205,6 +205,11 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .guideStats{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:11px 0;border-top:1px solid var(--border)}
 .guideStats b{margin-left:10px;color:var(--ink);font-size:17px}
 .guideStats p{font-size:12px}
+#costCheck{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;margin-top:10px;color:#536473;font-size:12px;line-height:1.65}
+#quoteSpread{font-variant-numeric:tabular-nums;color:var(--ink);font-size:14px}
+#nextCandleCard #forecastStamp{margin-top:6px;font-size:12px}
+#nextCandleCard #directionLimit{margin-top:9px;padding:7px 9px;border-radius:6px;color:#73521a;background:#fcf6e9}
+#forecastReview #reviewChange{color:var(--ink);font-variant-numeric:tabular-nums}
 .forecastRow{display:flex;align-items:baseline;justify-content:space-between;margin:11px 0 2px;gap:6px}
 .forecastRow b{font-size:16px}
 .forecastRow span{font-size:13px}

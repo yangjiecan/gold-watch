@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=c47ac5f3e8">
+<link rel="stylesheet" href="style.css?v=ba145467b0">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -69,6 +69,7 @@
   <h2 id="checkTitle">入场与平仓参考</h2>
   <span id="checkStamp"></span>
  </div>
+ <div id="costCheck" hidden><span><span id="spreadLabel">当前点差</span> <b id="quoteSpread"></b></span><span id="spreadNote"></span></div>
  <div class="guideSteps" aria-label="入场确认进度">
   <div id="zoneStep"><span id="zoneLabel">5 分钟突破</span><strong id="zoneValue">等待色块</strong></div>
   <div id="pullStep"><span>回调观察价</span><strong id="pullValue">—</strong></div>
@@ -89,11 +90,12 @@
  </div>
  <p id="guideNote"></p>
  <details id="tradeReview">
-   <summary>现场退出对照</summary>
+   <summary>查看退出对照与历史点差</summary>
    <p id="exitCounts"></p>
    <p id="contextExits" hidden></p>
    <p id="exitDetails"></p>
    <p>仅统计本浏览器已走完的 ScoreCM 参考信号，最多保留 120 笔。两种退出用同一入场价，含报价点差，未计其他费用。未触发保护时沿用常规结果。</p>
+   <p id="historyCheck"></p>
  </details>
  <button id="otherGuide" class="link" hidden></button>
 </section>
@@ -123,15 +125,21 @@
   </div>
   <p id="contextHint">等大周期收盘后核对方向。</p>
   <div class="row"><h2 id="forecastTitle">5 分钟方向</h2><span class="experimentLabel" id="forecastSource">实验预测</span></div>
+  <p id="forecastStamp"></p>
   <div class="forecastRow"><span>当前这根</span><b id="currentForecast">等待报价</b></div>
   <p id="currentEvidence"></p>
   <div class="forecastRow"><span>下一根</span><b id="nextDirection">等待报价</b></div>
   <p id="nextTarget"></p><p id="nextEvidence"></p>
+  <p id="directionLimit">方向只判断涨跌。入场还要看回踩、收盘和点差。</p>
   <details id="forecastReview">
    <summary>方向核验</summary>
-   <p id="rollEvidence"></p><p id="forwardEvidence"></p>
+   <p id="forwardEvidence"></p>
+   <p id="reviewChange"></p>
+   <p id="netEvidence"></p>
+   <p>只比较目标 K 线开始和结束后各 15 秒内首次取得的有效报价。看涨按买入后卖出，看跌按卖出后买回。缺报价不补算，不含滑点和佣金。这里只核对行情，不代表账户盈亏。</p>
+   <p id="rollEvidence"></p>
    <p id="contextEvidence"></p>
-   <p>开盘后前 15 秒锁定首次结果，只在本浏览器记录。观望不计入命中率，有方向后平盘计未中。涨跌命中不代表下单盈利。</p>
+   <p>只统计本浏览器在开盘后的前 15 秒内记录的首次判断。观望和缺失不计命中率，平盘算未命中。收盘 15 秒后仍缺报价会标为缺失，后续有完整行情时再核对。</p>
   </details>
  </section>
  <section class="card tracker">
@@ -161,10 +169,10 @@
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
-<script src="next-candle.js?v=1065deaf0d"></script>
+<script src="next-candle.js?v=ac3a8aa6e8"></script>
 <script src="trade-engine.js?v=4c597236ad"></script>
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=575b1643d0"></script>
+<script src="app.js?v=00c09a1751"></script>
 </body></html>
