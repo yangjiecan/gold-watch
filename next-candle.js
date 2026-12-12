@@ -233,7 +233,7 @@ window.GoldNextCandle = (() => {
 })();
 
 // 只由 ScoreCM 实时看板调用。每个周期保留最近 360 次现场提示，浏览器禁用存储时仅本页统计。
-// 每行依次是发出秒、当根开盘秒、当根方向及命中、下一根方向及命中。下一根目标固定后移一周期。
+// 末两项为提示时已收盘的 30 分钟和 1 小时方向。旧记录不补录大周期。
 window.GoldForecastLog = (() => {
   const limit=360, memory=new Map();
   const supported=p=>p===60||p===300;
@@ -247,7 +247,8 @@ window.GoldForecastLog = (() => {
     if(!Array.isArray(data)) return [];
     const rows=[];
     for(const row of data.slice(-limit)) {
-      if(!Array.isArray(row)||row.length!==6) continue;
+      if(!Array.isArray(row)||![6,8].includes(row.length)) continue;
+      if(row.length===8&&!row.slice(6).every(x=>x===null||side(x)))continue;
       const [at,target]=row;
       if(!Number.isSafeInteger(at)||!Number.isSafeInteger(target)||target<=0||target%p!==0 ||
           at<target||at>=target+15||rows.at(-1)?.[1]>=target) continue;
@@ -319,7 +320,7 @@ window.GoldForecastLog = (() => {
     return actual.size>=80&&actual.has(bucket-p)?actual:null;
   }
 
-  function record(p,candles,pair,quoteTime,now) {
+  function record(p,candles,pair,quoteTime,now,context) {
     const log=state(p),rows=log.rows;
     const bucket=Math.floor(now/p)*p;
     if(!supported(p)||!Number.isFinite(now)||!Number.isFinite(quoteTime)||quoteTime<=0||
@@ -345,7 +346,13 @@ window.GoldForecastLog = (() => {
       let ready=valid(pair.current,bucket)&&valid(pair.next,bucket+p);
       for(let n=1;ready&&n<=25;n++) ready=actual.has(bucket-n*p);
       if(ready) {
-        rows.push([Math.floor(now),bucket,pair.current.side,null,pair.next.side,null]);
+        const row=[Math.floor(now),bucket,pair.current.side,null,pair.next.side,null];
+        if(context){
+          for(const [bar,width] of [[context.m30,1800],[context.h1,3600]]){
+            row.push(bar?.available&&bar.end===Math.floor(bucket/width)*width&&side(bar.side)?bar.side:null);
+          }
+        }
+        rows.push(row);
         if(rows.length>limit) rows.shift();
         dirty=true;
       }
@@ -354,5 +361,18 @@ window.GoldForecastLog = (() => {
     return summary(rows);
   }
 
-  return Object.freeze({record,stats:p=>summary(state(p).rows)});
+  function byContext(p){
+    const rows=state(p).rows;
+    function split(i){
+      const out={same:[0,0],opposite:[0,0],other:[0,0]};
+      for(const row of rows){
+        if(row.length!==8 || !row[i] || row[i+1]===null || row[6]===null || row[7]===null)continue;
+        const tally=row[6]!==row[7]||!row[6]?out.other:row[6]===row[i]?out.same:out.opposite;
+        tally[1]++;if(row[i+1])tally[0]++;
+      }
+      return out;
+    }
+    return {current:split(2),next:split(4)};
+  }
+  return Object.freeze({record,stats:p=>summary(state(p).rows),byContext});
 })();

@@ -93,6 +93,7 @@
       if (![high, low, close].every(Number.isFinite) || high <= low) continue;
       const z = { period, index, start, end, high, low, close, time: zone.time, side: zone.side,
         trendAligned: zone.trendAligned === true, quality: zone.quality, reason: zone.reason };
+      if (zone.macro) z.macro = zone.macro;
       if (zone.quality === 'confirmed') {
         const at = zone.confirmedAt;
         const open = Math.floor((at - 1) / period) * period;
@@ -961,6 +962,7 @@
         }
         if (zone.invalidAt) rows.push(['失效时间', eventClock(zone.invalidAt)]);
         if (zone.trendAligned) rows.push(['走势', trendLabel(zone)]);
+        if (zone.macro) rows.push(['突破时 30分 / 1时',zone.macro]);
         if (zone.reason) rows.push(['原因', zone.reason]);
       } else {
         rows = [

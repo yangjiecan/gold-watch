@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=af0186ea84">
+<link rel="stylesheet" href="style.css?v=ee4fc9e474">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -74,6 +74,7 @@
  </div>
  <p id="trackedMove" hidden></p>
  <p id="guardStatus" hidden></p>
+ <p id="contextWarning" hidden></p>
  <div class="guideStats">
    <div><span id="sampleLabel">同类历史盈利占比</span><b id="sampleRate">—</b></div>
    <p id="sampleDetail"></p>
@@ -82,6 +83,7 @@
  <details id="tradeReview">
    <summary>现场退出对照</summary>
    <p id="exitCounts"></p>
+   <p id="contextExits" hidden></p>
    <p id="exitDetails"></p>
    <p>仅统计本浏览器已走完的 ScoreCM 参考信号，最多保留 120 笔。两种退出用同一入场价，含报价点差，未计其他费用。未触发保护时沿用常规结果。</p>
  </details>
@@ -106,6 +108,12 @@
   <div id="active" class="activeAlerts" hidden></div>
  </section>
  <section id="nextCandleCard" class="card" hidden>
+  <div class="row contextHead"><h2>大周期走势</h2><button type="button" class="link" id="contextHelp" aria-haspopup="dialog">查看依据</button></div>
+  <div class="contextPair">
+   <div id="context30"><span>30 分钟</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></div>
+   <div id="context60"><span>1 小时</span><b>待更新</b><svg aria-hidden="true" viewBox="0 0 132 26"></svg><small></small></div>
+  </div>
+  <p id="contextHint">等大周期收盘后核对方向。</p>
   <div class="row"><h2 id="forecastTitle">5 分钟方向</h2><span class="experimentLabel" id="forecastSource">实验预测</span></div>
   <div class="forecastRow"><span>当前这根</span><b id="currentForecast">等待报价</b></div>
   <p id="currentEvidence"></p>
@@ -114,6 +122,7 @@
   <details id="forecastReview">
    <summary>方向核验</summary>
    <p id="rollEvidence"></p><p id="forwardEvidence"></p>
+   <p id="contextEvidence"></p>
    <p>开盘后前 15 秒锁定首次结果，只在本浏览器记录。观望不计入命中率，有方向后平盘计未中。涨跌命中不代表下单盈利。</p>
   </details>
  </section>
@@ -140,13 +149,14 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=1f436ad6cf"></script>
+<script src="chart.js?v=9c98a2a476"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
-<script src="next-candle.js?v=b40334ab95"></script>
+<script src="next-candle.js?v=1065deaf0d"></script>
 <script src="trade-engine.js?v=4c597236ad"></script>
+<script src="market-context.js?v=11cb410379"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=6001cceadb"></script>
+<script src="app.js?v=0141039d9b"></script>
 </body></html>
