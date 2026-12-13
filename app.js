@@ -2157,7 +2157,168 @@ const autoCloud=(()=>{
  }
  const tone=x=>x>0?'up':x<0?'down':'';
  const quoteTime=t=>t>0?dateTime(t):'—';
+ // 这组历史汇总来自 strategy-check/results.json，从不写入 ScoreCM 云端状态。
+ const pastResults={"2025":{"60":[[153,289,59.065,66.729,6],[121,231,45.635,49.937,5],[36,69,8.558,39.335,0],[162,289,23.379,75.159,5],[211,401,83.567,61.308,6]],"300":[[40,65,40.689,63.092,6],[26,43,30.973,50.73,4],[6,8,25.871,12.696,0],[43,65,13.928,64.767,6],[75,136,49.294,102.73,11]]},"2026":{"60":[[155,327,-207.16,335.827,1],[111,243,-186.861,255.802,1],[36,77,6.062,96.574,0],[168,327,-143.44,296.868,1],[210,443,-282.216,366.905,1]],"300":[[29,50,77.418,52.393,1],[12,22,31.049,33.427,0],[0,0,0,0,0],[31,50,79.7,51.012,1],[60,120,42.066,148.743,2]]},"all":{"60":[[308,616,-148.095,335.827,7],[232,474,-141.226,255.802,6],[72,146,14.62,96.574,0],[330,616,-120.061,296.868,6],[421,844,-198.649,366.905,7]],"300":[[69,115,118.107,63.092,7],[38,65,62.022,50.73,4],[6,8,25.871,12.696,0],[74,115,93.628,64.767,7],[135,256,91.36,148.743,13]]}};
+ const labels={A:'原规则',B:'突破过滤',C:'周期同向',D:'动态退出',E:'放宽确认'};
+ const rules={A:'首分钟收回并通过原筛选，常规止盈、止损或到时退出。',
+   B:'在 A 基础上，要求突破幅度及收盘位置同时达标。',
+   C:'在 A 基础上，30 分钟与 1 小时走势都须同向。',
+   D:'入场条件与 A 一致，浮盈达标后抬高目标，并跟随有利价格收紧止损。',
+   E:'允许第二分钟才收回的信号，其余准入条件保留。'};
+ const ids=Object.keys(labels);
+ let year='all',experiment=null,comparisonKey='';
+ const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
+ const brief=m=>m?.n?m.wins+' / '+m.n+' 笔盈利，净额 '+signed(m.net):'暂无完整样本';
+ function strategyTable(node,results,history=false){
+    node.replaceChildren();
+    const heading=document.createElement('div');
+    heading.className='variantRow variantHead';
+    for(const [cls,label] of [['','策略'],['variantRate','胜率'],['variantCount','盈利 / 已平仓'],['variantNet','净收益'],['variantDD','最大回撤']]){
+       line(heading,'span',label,cls);
+    }
+    node.append(heading);
+    for(const x of results){
+       const row=document.createElement('div');
+       row.className='variantRow';
+       const title=x.id+' '+labels[x.id];
+       if(history)line(row,'span',title);
+       else{
+          row.dataset.strategy=x.id;
+          const btn=document.createElement('button');
+          btn.type='button';btn.className='variantView';btn.textContent=title;
+          btn.setAttribute('aria-controls','variantHistory');
+          btn.setAttribute('aria-expanded',String(experiment?.id===x.id));
+          btn.onclick=()=>selectStrategy(x.id);
+          row.append(btn);
+       }
+       line(row,'span',rate(x.wins,x.n),'variantRate');
+       line(row,'span',x.wins+' / '+x.n,'variantCount');
+       line(row,'span',x.n?signed(x.net):'—','variantNet '+tone(x.net));
+       line(row,'span',x.n?fmt(x.drawdown):'—','variantDD');
+       node.append(row);
+    }
+ }
+ function pastTable(){
+    const results=pastResults[year][selected].map(([wins,n,net,drawdown,gaps],i)=>({id:ids[i],wins,n,net,drawdown,gaps}));
+    strategyTable($('variantPastRows'),results,true);
+    const note=year==='all'?(selected===300?'D 比 A 多赢 5 笔，净收益少 24.479 美元。C 只有 8 笔，全部来自 2025 年。':
+        'C 组再加每笔 0.10 美元成本后，累计仅剩 0.020 美元。'):'';
+    text('variantPastNote',note+'各组中断笔数 · '+results.map(x=>x.id+' '+x.gaps).join('，')+'。');
+ }
+ const years=[...document.querySelectorAll('[data-test-year]')];
+ years.forEach(btn=>btn.onclick=()=>{
+    year=btn.dataset.testYear;
+    years.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+    pastTable();
+ });
+ function clearVariant(){
+    experiment=null;$('variantHistory').hidden=true;$('variantLedger').replaceChildren();
+    $('variantRows').querySelectorAll('button').forEach(b=>b.setAttribute('aria-expanded','false'));
+ }
+ function showVariant(quoteOK){
+    if(!experiment)return;
+    const row=data?.books?.[selected]?.comparison?.strategies.find(x=>x.id===experiment.id);
+    if(!row)return;
+    const p=row.position;
+    const stats='已平仓 '+row.n+' · 在仓跳过 '+row.busy+' · 报价中断 '+row.interrupted;
+    const excluded=row.excluded?.n?' A 组已结束且本组条件未通过的信号中，'+brief(row.excluded)+'。':'';
+    text('variantName',row.id+' '+labels[row.id]+' · '+periodText(selected));
+    text('variantRule',rules[row.id]+excluded);
+    text('variantPosition',stats+(p?'。'+(p.side===1?'模拟多头':'模拟空头')+' · '+fmt(p.entry)+' 开仓，止损 '+fmt(p.stop)+'，止盈 '+fmt(p.take)+
+         (quoteOK&&Number.isFinite(p.floating)?'，浮盈亏 '+signed(p.floating):'，等待有效报价'):'。当前无持仓。'));
+ }
+ async function loadStrategyPage(){
+    const batch=experiment;
+    if(!batch||batch.loading)return;
+    batch.loading=true;
+    $('variantMore').hidden=true;
+    text('variantPageHint','正在读取模拟明细…');
+    try{
+       const url=new URL('history',endpoint);
+       url.searchParams.set('period',String(batch.period));
+       url.searchParams.set('strategy',batch.id);
+       if(batch.before)url.searchParams.set('before',String(batch.before));
+       const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+       if(!response.ok)throw Error();
+       const page=await response.json();
+       if(experiment!==batch||batch.period!==selected)return;
+       if(page.period!==selected||page.strategy!==batch.id||!Array.isArray(page.details)||page.details.length>30||
+          !page.details.every(r=>r&&[r.start,r.finished,r.entry,r.exit,r.net].every(Number.isFinite))||
+          page.before!==null&&(!Number.isSafeInteger(page.before)||page.before<=1||
+             batch.before&&page.before!==batch.before-page.details.length))throw Error();
+       const list=$('variantLedger');
+       for(const item of page.details){
+          const el=document.createElement('div');
+          line(el,'b',quoteTime(item.finished)+' · '+(item.side===1?'多头':'空头')+' · '+item.reason);
+          line(el,'b',signed(item.net),tone(item.net));
+          line(el,'small','第 '+item.minute+' 分钟确认 · 开仓 '+quoteTime(item.start)+'　'+fmt(item.entry)+' → '+fmt(item.exit)+
+            '　止损 '+fmt(item.stop)+'　止盈 '+fmt(item.take));
+          list.append(el);
+       }
+       batch.before=page.before;
+       $('variantMore').hidden=!page.before;
+       text('variantMore','查看更早成交');
+       text('variantPageHint',list.childElementCount?'已显示 '+list.childElementCount+' 笔':'尚无已平仓的模拟单。');
+    }catch{
+       if(experiment===batch){
+          text('variantPageHint','读取失败。');text('variantMore','重试');$('variantMore').hidden=false;
+       }
+    }finally{batch.loading=false}
+ }
+ $('variantClose').onclick=clearVariant;
+ $('variantMore').onclick=loadStrategyPage;
+ function selectStrategy(id){
+    const close=experiment?.id===id;
+    clearVariant();if(close)return;
+    const item=data.books[selected].comparison.strategies.find(x=>x.id===id);
+    experiment={period:selected,id,before:null,n:item.n};
+    $('variantHistory').hidden=false;
+    $('variantRows').querySelector('[data-strategy="'+id+'"] button').setAttribute('aria-expanded','true');
+    paint();
+    loadStrategyPage();
+ }
+ function compareVariants(c){
+    const ready=c&&Array.isArray(c.strategies)&&c.strategies.length===ids.length&&
+      ids.every(id=>c.strategies.some(x=>x?.id===id&&[x.n,x.wins,x.net,x.drawdown].every(Number.isFinite)));
+    $('autoStrategies').hidden=!ready;
+    if(!ready){clearVariant();comparisonKey='';return}
+    if(experiment&&(experiment.period!==selected||experiment.start!==undefined&&experiment.start!==c.startedAt))clearVariant();
+    const variants=ids.map(id=>c.strategies.find(x=>x.id===id));
+    if(experiment){
+       const current=variants.find(x=>x.id===experiment.id);
+       if(current.n!==experiment.n){
+          experiment={period:selected,id:current.id,before:null,n:current.n};
+          $('variantLedger').replaceChildren();loadStrategyPage();
+       }
+       experiment.start=c.startedAt;
+    }
+    const key=selected+'|'+c.startedAt+'|'+JSON.stringify(variants.map(x=>[x.wins,x.n,x.net,x.recent,x.previous]));
+    if(key===comparisonKey)return;
+    comparisonKey=key;
+    text('variantTitle',periodText(selected)+' · 五套策略验证');
+    text('variantStart','北京 '+quoteTime(c.startedAt).slice(0,11)+' 起');
+    text('variantHint','点策略名称看明细。只计已结束且报价连续的模拟单，均已扣点差。');
+    strategyTable($('variantRows'),variants);
+    const box=$('autoRecap');box.replaceChildren();
+    const recent=variants.filter(x=>x.recent?.n);
+    if(!recent.length){
+       line(box,'strong','等待云端首笔完整结果');
+       line(box,'div','每笔平仓后自动复盘，可先展开下方历史胜率对照。');
+    }else{
+       line(box,'strong','近期复盘 · '+quoteTime(c.reviewedAt)+' 更新');
+       for(const x of recent){
+          const row=document.createElement('div');
+          line(row,'span',x.id+' 近 '+x.recent.n+' 笔　'+brief(x.recent));
+          if(x.previous?.n)line(row,'span','此前 '+x.previous.n+' 笔　'+brief(x.previous));
+          box.append(row);
+       }
+       line(box,'div','样本少时胜率容易波动，请同时看笔数、收益和回撤。');
+    }
+    text('autoExtra','E 组第二分钟才确认的交易 · '+brief(variants[4].extra));
+    pastTable();
+ }
  function renderBook(b){
+    compareVariants(b.comparison);
     text('autoCount',String(b.count));
     text('autoWins',b.count?b.wins+' / '+b.count+(b.count>=30?' · '+pct(b.wins,b.count):''):'—');
     text('autoNet',b.count?signed(b.net):'—');
@@ -2255,6 +2416,7 @@ const autoCloud=(()=>{
     text('autoPosition',info);
     const key=selected+'|'+updated;
     if(key!==lastRender){renderBook(b);lastRender=key}
+    showVariant(quoteOK);
  }
  function valid(d){
     return d?.version===1&&d.source==='ScoreCM'&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
@@ -2279,7 +2441,9 @@ const autoCloud=(()=>{
  function tick(){
     if($('autoCloud').hidden||document.hidden||$('autoPanel').hidden)return;
     paint();
-    if(Date.now()-updated>=(error?60000:data?.books?.[selected]?.position?5000:30000))request();
+    const current=data?.books?.[selected];
+    const active=current?.position||current?.comparison?.strategies?.some(s=>s.open);
+    if(Date.now()-updated>=(error?60000:active?5000:30000))request();
  }
  $('autoToggle').onclick=()=>{
     const panel=$('autoPanel');panel.hidden=!panel.hidden;

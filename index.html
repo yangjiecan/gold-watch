@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=fd2f0eb665">
+<link rel="stylesheet" href="style.css?v=b26802f4db">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -164,7 +164,37 @@
      <div>最大回撤 <b id="autoDD">—</b></div>
     </div>
     <div id="autoPosition"></div>
-    <div class="autoBar autoCheck"><strong>退出方案复盘</strong><span id="autoPolicy"></span></div>
+    <section id="autoStrategies" hidden aria-labelledby="variantTitle">
+     <div class="autoBar variantHeading"><h3 id="variantTitle">五套策略验证</h3><span id="variantStart"></span></div>
+     <p id="variantHint"></p>
+     <div id="variantRows" class="variantTable"></div>
+     <div id="autoRecap"></div>
+     <p id="autoExtra"></p>
+     <section id="variantHistory" hidden>
+      <div class="autoBar"><strong id="variantName"></strong><button type="button" id="variantClose" class="link">收起明细</button></div>
+      <p id="variantRule"></p><p id="variantPosition"></p>
+      <div id="variantLedger"></div>
+      <button type="button" id="variantMore" class="link" hidden>查看更早成交</button>
+      <span id="variantPageHint" role="status"></span>
+     </section>
+     <details id="variantPast">
+      <summary>历史胜率对照 · Exness 回测</summary>
+      <div class="variantPeriods" role="group" aria-label="历史回测年份">
+       <button type="button" data-test-year="all" aria-pressed="true">合计</button>
+       <button type="button" data-test-year="2025" aria-pressed="false">2025 年</button>
+       <button type="button" data-test-year="2026" aria-pressed="false">2026 年</button>
+      </div>
+      <div id="variantPastRows" class="variantTable"></div>
+      <p id="variantPastNote"></p>
+      <p>2025 年初至 2026 年 12 月 10 日（UTC）。历史卖价 K 线，买卖中间价核对入场，按双边报价约每 2.5 秒采样。断档超过 10 秒的交易不计入已结束。历史样本已用于研究，单独展示，不计入云端成绩。</p>
+     </details>
+     <details id="variantRules"><summary>五组怎么比较？</summary>
+      <p>A 用原入场条件和常规退出。B 还要求突破收盘位于该根振幅最靠突破方向的四分之一，且超过前五根边界至少 0.1 倍平均真实波幅。C 要求突破时已收盘的 30 分钟和 1 小时方向都一致。</p>
+      <p>D 在浮盈达到初始止损距离的 75% 后，把目标延长至 1.5 倍，止损随最佳价单向移动，保留 0.5 倍距离。E 也接受第二分钟才完成的回踩确认，其余门槛不变。</p>
+      <p>每组独立跟踪一笔，持仓时不加仓。盈利笔数除以完整平仓笔数为胜率，保本计入分母，断档中断单独列出。五组机会可能不同，不能把笔数相加。每笔平仓自动更新，近期复盘分开比较最近 10 笔与此前 10 笔。五组结果不会替换主策略。</p>
+     </details>
+    </section>
+    <div class="autoBar autoCheck"><strong>主策略 · 退出方案复盘</strong><span id="autoPolicy"></span></div>
     <p id="autoReview"></p>
     <div id="autoCompare"></div>
     <details id="autoTrades">
@@ -175,10 +205,10 @@
     </details>
    </div>
    <details class="autoInfo"><summary>规则与保留期限</summary>
-    <p>ScoreCM 公共策略，关机后独立运行。两组分别使用 0.01 手（1 盎司）模拟。只跟踪色块首次回踩收回并通过筛选的信号，单纯偏涨或偏跌不会开仓。</p>
+    <p>ScoreCM 公共策略，关机后独立运行。主策略和各验证组分别按 0.01 手（1 盎司）模拟。主策略只跟踪首分钟回踩收回并通过筛选的信号，单纯偏涨或偏跌不会开仓。</p>
     <p>多头按买价开、卖价平，空头相反。含点差，未计佣金、额外滑点或隔夜费。持仓约每 4 秒采样，可能错过瞬时触价。报价中断超过 10 秒不补算。金额单位为美元，回撤按已平仓净价差计算。</p>
-    <p>云端模拟成交明细和累计统计长期保留，明细每次显示 30 笔。只有自动复盘优化用的对照样本会滚动清理，每组最多 120 笔，最长保留 365 天。云端不读取手动练习或真实订单。</p>
-    <p>5 分钟组至少收集 60 笔完整对照、覆盖 20 个交易日，先用前 2/3 选方案，再用后 1/3 验证。只有两段胜率、净价差均提升，回撤未扩大，且通过额外成本与按日复核，后续模拟才会切换。未达标用常规退出。提前退出后等同批对照结束再开新单。</p>
+    <p>云端模拟成交明细和累计统计长期保留，明细每次显示 30 笔。只有自动复盘优化用的对照样本会滚动清理，每组最多 120 笔，最长保留 730 天。云端不读取手动练习或真实订单。</p>
+    <p>5 分钟主策略至少收集 60 笔完整对照、覆盖 20 个交易日，先用前 2/3 选方案，再用后 1/3 验证。只有两段胜率、净价差均提升，回撤未扩大，且通过额外成本与按日复核，后续模拟才会切换。未达标用常规退出。提前退出后等同批对照结束再开新单。</p>
    </details>
   </div>
  </section>
@@ -332,5 +362,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=0aac539c44"></script>
+<script src="app.js?v=cffb6773c2"></script>
 </body></html>

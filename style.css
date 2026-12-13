@@ -455,5 +455,52 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  .autoNumbers{grid-template-columns:repeat(2,minmax(0,1fr))}
  #autoCompare>div{font-size:11.5px}
 }
+#autoStrategies{border-block:1px solid var(--border);padding:15px 0;margin-top:14px;font-variant-numeric:tabular-nums}
+#autoStrategies .variantHeading{justify-content:space-between}
+#variantTitle{font-size:15px;color:var(--ink);letter-spacing:0}
+#variantStart{font-size:11px;color:var(--sub)}
+#autoStrategies #variantHint{margin-top:4px}
+.variantTable{border:1px solid var(--border);border-radius:9px;overflow:hidden;margin-top:10px}
+.variantRow{display:grid;grid-template-columns:minmax(140px,1.65fr) repeat(4,minmax(64px,1fr));align-items:center;gap:6px;padding:9px 12px;background:white;color:var(--ink);text-align:right;overflow-wrap:anywhere}
+.variantRow+.variantRow{border-top:1px solid #ebeff2}
+.variantRow.variantHead{background:#f4f7fa;font-size:12px;color:var(--sub)}
+.variantRow>span:first-child,.variantView{text-align:left;justify-content:flex-start}
+.variantView{font-size:13px;font-weight:600;width:100%;white-space:normal;color:#2d516e;line-height:1.4;min-height:25px}
+.variantView::after{content:'›';margin-left:3px;color:#8593a1}
+.variantView[aria-expanded=true]::after{content:'⌄'}
+.variantView:focus-visible{outline-offset:-1px}
+.variantRow[data-strategy="A"]{background:#f9fbfc}
+.variantRate{font-weight:650}
+.variantRow .variantCount{color:var(--sub)}
+#autoRecap{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f4f7fa;color:#36506a;font-size:12px;line-height:1.65}
+#autoRecap strong,#variantHistory strong{color:var(--ink)}
+#autoRecap>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
+#variantHistory{border:1px solid #dfe6ec;background:#fafcfd;border-radius:8px;margin:12px 0;padding:12px}
+#variantClose{margin-left:auto;color:#526780}
+#variantLedger>div{padding:8px 0;display:flex;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+#variantLedger small{flex-basis:100%;font-size:12px;line-height:1.65}
+#variantMore,.variantPeriods button{font-size:12px;padding:5px 9px;background:#eef3f8;color:#355774;border-radius:5px;margin-top:9px}
+#variantPageHint{font-size:12px;display:inline-block;margin-top:8px}
+.variantPeriods{display:flex;gap:6px}
+.variantPeriods [aria-pressed=true]{background:#30465a;color:#fff}
+#variantPastRows .variantRow:not(.variantHead){font-size:12px}
+@media(max-width:1000px){
+ .variantRow{grid-template-columns:minmax(88px,1.2fr) repeat(4,minmax(0,1fr));font-size:12px;padding:9px 7px}
+}
+@media(max-width:600px){
+ .variantRow{grid-template-columns:1.28fr .95fr 1fr 1fr;grid-template-areas:"name rate net dd" "name count net dd";gap:1px 4px;font-size:11.5px;padding:8px 6px;line-height:1.35}
+ .variantRow>:first-child{grid-area:name}
+ .variantRow>.variantRate{grid-area:rate;font-size:12.5px}
+ .variantRow>.variantCount{grid-area:count;font-size:10.5px}
+ .variantRow>.variantNet{grid-area:net}
+ .variantRow>.variantDD{grid-area:dd}
+ .variantRow.variantHead{font-size:11px}
+ .variantHead .variantRate{font-size:11px;font-weight:400}
+ .variantHead .variantCount{display:none}
+ .variantView{font-size:11.5px;gap:2px}
+ .variantView::after{margin-left:1px}
+ #autoRecap{padding:8px}
+ #variantHistory{padding:9px}
+}
 
 .publicInfo{margin:16px 0 12px;font-size:13px;line-height:1.7;color:var(--sub)}
