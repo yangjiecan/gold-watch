@@ -713,6 +713,7 @@ function requestMinuteChart(){
  })();
 }
 function referenceLayout(){
+ $('autoCloud').hidden=mode!=='public'||tab!=='live';
  const ref=mode==='archive';
  $('referenceCard').hidden=!ref;
  $('signalCard').hidden=ref;
@@ -1401,6 +1402,7 @@ function draw(s){
 function clock(){
  renderTradeGuide();
  paper.paint();
+ autoCloud.tick();
  if(!view)return;
  if(view.status==='archive'){
     const age=Math.max(0,Math.floor((Date.now()/1000-view.time)/60));
@@ -2141,6 +2143,125 @@ const paper=(()=>{
  };
  const replayOpen=()=>read('replay').data.position;
  return {paint,cursor,replayOpen};
+})();
+
+// 只读云端公共模拟摘要。此处不读写用户账户、模拟下单或浏览器现场核验账本。
+const autoCloud=(()=>{
+ const endpoint='https://gold-paper-forward.gold-watch-3e72c8b84.workers.dev/summary';
+ const name={full:'常规退出',guard:'浮盈保护',first:'保护与逆向先到'};
+ const tabs=[...document.querySelectorAll('[data-auto-period]')];
+ let data=null,selected=300,loading=false,error=false,updated=0,lastRender='';
+ const text=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s};
+ function line(parent,tag,value,css=''){
+    const node=document.createElement(tag);node.textContent=value;node.className=css;parent.append(node);
+ }
+ const tone=x=>x>0?'up':x<0?'down':'';
+ const quoteTime=t=>t>0?dateTime(t):'—';
+ function renderBook(b){
+    text('autoCount',String(b.count));
+    text('autoWins',b.count?b.wins+' / '+b.count+(b.count>=30?' · '+pct(b.wins,b.count):''):'—');
+    text('autoNet',b.count?signed(b.net):'—');
+    $('autoNet').className=tone(b.net);
+    text('autoDD',b.count?fmt(b.drawdown):'—');
+    text('autoPolicy',(selected===60?'观察 · ':'当前 · ')+(name[b.policy]||'常规退出'));
+    const r=b.review;
+    text('autoReview','同批对照 '+r.n+' 笔 · '+r.days+' 个交易日。'+r.reason);
+    const table=$('autoCompare');table.replaceChildren();
+    if(r.n){
+       const add=fields=>{
+         const row=document.createElement('div');
+         fields.forEach(value=>line(row,'span',value));
+         table.append(row);
+       };
+       add(['退出方式','盈利笔数','累计净额','最大回撤']);
+       for(const k of selected===300?['full','guard','first']:['full','guard']){
+          const m=r[k];
+          add([name[k],m.wins+' / '+m.n,signed(m.net),fmt(m.drawdown)]);
+       }
+    }
+    const list=$('autoLedger');list.replaceChildren();
+    const details=b.details.slice(0,30);
+    text('autoTradeTitle','近期模拟单 · '+details.length+' 笔');
+    if(!details.length)list.textContent='还没有近期平仓明细。';
+    for(const item of details){
+       const row=document.createElement('div');
+       line(row,'b',quoteTime(item.finished)+' · '+(item.side===1?'多头':'空头')+' · '+item.reason);
+       line(row,'b',signed(item.net),tone(item.net));
+       line(row,'small','开仓 '+quoteTime(item.start)+'　'+fmt(item.entry)+' → '+fmt(item.exit)+'　入场点差 '+fmt(item.spread)+'　'+(name[item.policy]||''));
+       list.append(row);
+    }
+ }
+ function paint(){
+    const now=Date.now()/1000,b=data?.books?.[selected];
+    const missing=!data||!data.heartbeat;
+    const closed=data?.market==='closed';
+    const lag=!missing&&(now-data.heartbeat>(closed?105:55)||data.heartbeat>now+10);
+    const quoteOK=!missing&&!lag&&!error&&!closed&&data.market==='open'&&now-data.quoteTime<=10&&data.quoteTime<=now+10;
+    const status=error?'无法连接':missing?(loading?'正在连接':data?'等待首次采样':'只读') :
+       lag?'心跳延迟':closed?'休市 · 运行中':data.market==='error'?'行情连接中断':
+       data.market!=='open'?'行情延迟':b?.position&&!quoteOK?'报价延迟':'运行中';
+    text('autoStatus',status);
+    $('autoStatus').dataset.tone=error||lag||status.includes('延迟')||status.includes('中断')?'wait':
+       status==='运行中'?'on':'';
+    $('autoRefresh').disabled=loading;
+    $('autoFigures').hidden=!b||missing||error;
+    if(error||missing){
+       text('autoStamp',error?'暂时读不到云端状态，请稍后刷新。手动模拟仍可使用。':
+          loading?'正在读取云端模拟结果…':'等待首次采样，不使用本机记录填充。');
+       text('autoPosition','');
+       return;
+    }
+    text('autoStamp','ScoreCM · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新':'从 '+quoteTime(data.startedAt).slice(0,11)+' 起累计')+
+       ' · 已跳过 '+b.skipped+' · 中断 '+b.interrupted);
+    const p=b.position;
+    let info=b.comparing?'已提前退出，等待同一笔常规退出结果。':closed?'休市，开市后自动核对新信号。':'暂无持仓，等待符合条件的信号。';
+    if(p){
+       info=(p.side===1?'模拟多头':'模拟空头')+' · '+quoteTime(p.start)+' · 开仓 '+fmt(p.entry)+'　止损 '+fmt(p.stop)+'　止盈 '+fmt(p.take)+
+         '\n'+(quoteOK&&Number.isFinite(p.floating)?'北京 '+dateTime(data.quoteTime).slice(-8)+' 平仓侧 '+fmt(p.mark)+' · 浮盈亏 '+signed(p.floating)+' 美元':'等待云端核对最新报价，暂不显示浮盈亏。');
+    }else if(lag||(!closed&&data.market!=='open'))info='等待云端恢复核验，以下为上次记录。';
+    text('autoPosition',info);
+    const key=selected+'|'+updated;
+    if(key!==lastRender){renderBook(b);lastRender=key}
+ }
+ function valid(d){
+    return d?.version===1&&d.source==='ScoreCM'&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
+      [60,300].every(p=>{
+        const b=d.books?.[p],r=b?.review;
+        return b&&[b.count,b.net,b.wins,b.drawdown,b.interrupted,b.skipped,r?.n,r?.days].every(Number.isFinite)&&
+          Array.isArray(b.details)&&b.details.length<=30&&r.full&&r.guard&&r.first;
+      });
+ }
+ async function request(){
+    if(loading||$('autoCloud').hidden||$('autoPanel').hidden)return;
+    loading=true;paint();
+    try{
+       const res=await fetch(endpoint,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+       if(!res.ok)throw Error();
+       const next=await res.json();
+       if(!valid(next))throw Error();
+       data=next;error=false;lastRender='';
+    }catch{error=true}
+    finally{loading=false;updated=Date.now();paint()}
+ }
+ function tick(){
+    if($('autoCloud').hidden||document.hidden||$('autoPanel').hidden)return;
+    paint();
+    if(Date.now()-updated>=(error?60000:data?.books?.[selected]?.position?5000:30000))request();
+ }
+ $('autoToggle').onclick=()=>{
+    const panel=$('autoPanel');panel.hidden=!panel.hidden;
+    $('autoToggle').setAttribute('aria-expanded',String(!panel.hidden));
+    text('autoToggle',panel.hidden?'查看云端复盘':'收起');
+    if(panel.hidden){text('autoStatus','只读');$('autoStatus').dataset.tone='';return}
+    request();
+ };
+ $('autoRefresh').onclick=request;
+ tabs.forEach(tab=>tab.onclick=()=>{
+    selected=Number(tab.dataset.autoPeriod);
+    for(const el of tabs)el.setAttribute('aria-pressed',String(el===tab));
+    paint();
+ });
+ return {tick};
 })();
 
 function background(){
