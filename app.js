@@ -2292,7 +2292,7 @@ const autoCloud=(()=>{
        }
        experiment.start=c.startedAt;
     }
-    const key=selected+'|'+c.startedAt+'|'+JSON.stringify(variants.map(x=>[x.wins,x.n,x.net,x.recent,x.previous]));
+    const key=selected+'|'+c.startedAt+'|'+JSON.stringify(variants.map(x=>[x.wins,x.n,x.net,x.batchEnd,x.recent,x.previous]));
     if(key===comparisonKey)return;
     comparisonKey=key;
     text('variantTitle',periodText(selected)+' · 五套策略验证');
@@ -2300,19 +2300,22 @@ const autoCloud=(()=>{
     text('variantHint','点策略名称看明细。只计已结束且报价连续的模拟单，均已扣点差。');
     strategyTable($('variantRows'),variants);
     const box=$('autoRecap');box.replaceChildren();
-    const recent=variants.filter(x=>x.recent?.n);
-    if(!recent.length){
-       line(box,'strong','等待云端首笔完整结果');
-       line(box,'div','每笔平仓后自动复盘，可先展开下方历史胜率对照。');
+    const batchSize=5;
+    const summary=m=>m.wins+' / '+batchSize+' 笔盈利（'+rate(m.wins,batchSize)+'） · 净额 '+signed(m.net);
+    const complete=variants.filter(x=>x.recent?.n===batchSize&&x.batchEnd>0);
+    const partial=variants.filter(x=>x.n%batchSize);
+    line(box,'strong','每 5 笔复盘'+(complete.length?' · '+quoteTime(c.reviewedAt)+' 更新':''));
+    if(!variants.some(x=>x.n)){
+       line(box,'div','等待云端首笔完整结果。每组独立累计，满 5 笔出首份总结。');
     }else{
-       line(box,'strong','近期复盘 · '+quoteTime(c.reviewedAt)+' 更新');
-       for(const x of recent){
+       for(const x of complete){
           const row=document.createElement('div');
-          line(row,'span',x.id+' 近 '+x.recent.n+' 笔　'+brief(x.recent));
-          if(x.previous?.n)line(row,'span','此前 '+x.previous.n+' 笔　'+brief(x.previous));
+          line(row,'span',x.id+' 第 '+(x.batchEnd-batchSize+1)+'–'+x.batchEnd+' 笔　'+summary(x.recent));
+          if(x.previous?.n===batchSize)line(row,'span','此前 5 笔　'+summary(x.previous));
           box.append(row);
        }
-       line(box,'div','样本少时胜率容易波动，请同时看笔数、收益和回撤。');
+       if(partial.length)line(box,'div','下一组进度 · '+partial.map(x=>x.id+' '+(x.n%batchSize)+'/5').join('　'));
+       line(box,'div','每组独立统计。短期胜率波动大，请同时看累计收益和回撤。');
     }
     text('autoExtra','E 组第二分钟才确认的交易 · '+brief(variants[4].extra));
     pastTable();

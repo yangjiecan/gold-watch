@@ -191,7 +191,7 @@
      <details id="variantRules"><summary>五组怎么比较？</summary>
       <p>A 用原入场条件和常规退出。B 还要求突破收盘位于该根振幅最靠突破方向的四分之一，且超过前五根边界至少 0.1 倍平均真实波幅。C 要求突破时已收盘的 30 分钟和 1 小时方向都一致。</p>
       <p>D 在浮盈达到初始止损距离的 75% 后，把目标延长至 1.5 倍，止损随最佳价单向移动，保留 0.5 倍距离。E 也接受第二分钟才完成的回踩确认，其余门槛不变。</p>
-      <p>每组独立跟踪一笔，持仓时不加仓。盈利笔数除以完整平仓笔数为胜率，保本计入分母，断档中断单独列出。五组机会可能不同，不能把笔数相加。每笔平仓自动更新，近期复盘分开比较最近 10 笔与此前 10 笔。五组结果不会替换主策略。</p>
+      <p>每组独立跟踪一笔，持仓时不加仓。盈利笔数除以完整平仓笔数为胜率，保本计入分母，断档中断单独列出。五组机会可能不同，不能把笔数相加。累计成绩逐笔更新。每个周期的每套策略每满 5 笔完整平仓生成一次总结，从第 10 笔起对比相邻两组。中断和未平仓不计入。五组结果不会替换主策略。</p>
      </details>
     </section>
     <div class="autoBar autoCheck"><strong>主策略 · 退出方案复盘</strong><span id="autoPolicy"></span></div>
@@ -362,5 +362,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=cffb6773c2"></script>
+<script src="app.js?v=adf2f7c9db"></script>
 </body></html>
