@@ -290,6 +290,21 @@
       if (redraw) this.draw();
     }
 
+    // 模拟仓位与看板参考计划单独保留。面板展开时只画一组价位，关闭后恢复原图。
+    setPaper(position) {
+      const lines = [];
+      if (position && !position.finished && Math.abs(position.side) === 1 && Number.isFinite(position.entry)) {
+        lines.push({ name:position.side === 1 ? '模拟多' : '模拟空', value:position.entry, color:'#435C82' });
+        if (Number.isFinite(position.stop)) lines.push({ name:'模拟止损', value:position.stop, color:'#AA4239' });
+        if (Number.isFinite(position.take)) lines.push({ name:'模拟止盈', value:position.take, color:'#177757' });
+      }
+      const key = JSON.stringify(lines);
+      if (this.paperKey === key) return;
+      this.paperKey = key;
+      this.paperLines = lines;
+      if (this.bars.length) this.draw();
+    }
+
     totalSlots() {
       if (this.periodSeconds === 60 && this.bars.length) {
         return 1 + Math.round((this.bars.at(-1).t - this.bars[0].t) / 60);
@@ -657,11 +672,12 @@
         ctx.fillText(price(latest.c), (width + right) / 2, py);
       }
       const occupied = [];
-      const guides = !this.offset && this.guideLines.length;
+      const levels = this.paperLines?.length && !this.preview ? this.paperLines : this.guideLines;
+      const guides = !this.offset && levels.length;
       // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。
-      if (guides && this.nativeZones) this.drawGuideLines(occupied);
+      if (guides && this.nativeZones) this.drawGuideLines(occupied,levels);
       this.drawConfirmations(bars, occupied);
-      if (guides && !this.nativeZones) this.drawGuideLines(occupied);
+      if (guides && !this.nativeZones) this.drawGuideLines(occupied,levels);
       if (this.hover) this.drawCrosshair(bars);
     }
 
@@ -946,7 +962,7 @@
       return placed;
     }
 
-    drawGuideLines(occupied) {
+    drawGuideLines(occupied,levels = this.guideLines) {
       const { ctx } = this;
       const { left, right, top, bottom, y, slotX, length, step } = this.layout;
       if (right - left < 105 || bottom - top < 62) return;
@@ -957,7 +973,7 @@
       // 让开最右侧蜡烛及当前价，避免行情变化时通过缩窄横轴为价签腾位置。
       const lastBodyLeft = slotX(length - 1) - Math.min(10, step * .34) - 6;
       occupied.push({ x: left, y: y(this.bars.at(-1).c) - 4, w: right - left, h: 8 });
-      for (const { name, value, color } of this.guideLines) {
+      for (const { name, value, color } of levels) {
         const rawY = y(value);
         const visible = rawY >= top && rawY <= bottom;
         const title = (visible ? '' : rawY < top ? '↑ ' : '↓ ') + name + ' ' + value.toFixed(3);

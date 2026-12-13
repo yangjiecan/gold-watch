@@ -183,3 +183,189 @@
  }
  root.GoldTrade=Object.freeze({zones,closed,confirm,evaluate,config,distance,costCheck,entryFilter,start,exit,gate,fresh,launch,advance});
 })(typeof window==='undefined'?globalThis:window);
+
+// 模拟持仓只处理传入的行情，不访问交易账户、网络或浏览器存储。
+(function(root){
+ 'use strict';
+ const positive=x=>Number.isFinite(x)&&x>0;
+ const direction=x=>x===1||x===-1;
+ const size=x=>Number.isFinite(x)&&x>=.01&&x<=1&&Math.abs(x*100-Math.round(x*100))<1e-9;
+ const periodOK=p=>[60,300,1800,3600].includes(p);
+ const timestamp=(mode,t)=>positive(t)&&(mode==='live'||(mode==='replay'&&Number.isSafeInteger(t)&&t%60===0));
+ const price=x=>Number(x.toFixed(10));
+ const level=x=>x===null||positive(x);
+ const ensure=(condition,message)=>{if(!condition)throw new Error(message)};
+
+ function valid(mode,q,now){
+   if(!q||!positive(now)||!timestamp(mode,q.time)||q.time>now)return false;
+   if(mode==='live')return !q.replay&&!q.archive&&q.mode!=='replay'&&root.GoldTrade.fresh(q,now);
+   return q.status==='replay'&&q.source==='Exness'&&now-q.time<60&&
+     positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid;
+ }
+
+ // 每手 100 盎司，步长 0.01 手正好是 1 盎司。报价已包含买卖点差。
+ function pnl(p,mark){
+   if(!p||!direction(p.side)||!size(p.lots)||!positive(p.entry)||!positive(mark))return null;
+   const dollars=price(mark-p.entry)*p.side*Math.round(p.lots*100);
+   const mills=Math.round(Math.abs(dollars)*1000+1e-8);
+   return !Number.isSafeInteger(mills)?null:mills===0?0:Math.sign(dollars)*mills/1000;
+ }
+
+ function closingPrice(p,q){
+   return p.side===1?q.bid:p.mode==='live'?q.ask:price(q.bid+p.spread);
+ }
+ const traceLimit=180;
+ // 仅记录实际见到的平仓侧报价，同秒保留最后一笔，空白时段不插值。
+ function observe(p,t,mark){
+   const points=p.trace;
+   const last=points.at(-1);
+   if(last&&t<last[0])return;
+   if(last&&Math.floor(t)===Math.floor(last[0])){
+     points[points.length-1]=[t,mark];
+     return;
+   }
+   points.push([t,mark]);
+   if(points.length<=traceLimit)return;
+   // 保留首末与最高、最低观察价。其余点中取与两邻点围成面积最小的一点删去。
+   let high=0,low=0;
+   for(let i=1;i<points.length;i++){
+     if(points[i][1]>points[high][1])high=i;
+     if(points[i][1]<points[low][1])low=i;
+   }
+   let remove=-1,least=Infinity,span=Infinity;
+   for(let i=1;i<points.length-1;i++){
+     if(i===high||i===low)continue;
+     const a=points[i-1],b=points[i],c=points[i+1],dt=c[0]-a[0];
+     const area=Math.abs((b[1]-a[1])*dt-(c[1]-a[1])*(b[0]-a[0]));
+     if(remove<0||area<least||area===least&&dt<span){remove=i;least=area;span=dt}
+   }
+   points.splice(remove,1);
+   p.compressed=true;
+ }
+ function checkLevels(side,mark,stop,take){
+   ensure(level(stop)&&level(take),'止盈和止损请填写正数，或留空。');
+   ensure(stop===null||side*(mark-stop)>0,side>0?'多单止损必须低于当前卖出价。':'空单止损必须高于当前买入价。');
+   ensure(take===null||side*(take-mark)>0,side>0?'多单止盈必须高于当前卖出价。':'空单止盈必须低于当前买入价。');
+ }
+ function open(options,q,now){
+   const {mode,side,lots,stop=null,take=null,period}=options||{};
+   ensure(valid(mode,q,now),'请等待当前模式的有效报价。');
+   ensure(periodOK(period)&&direction(side),'请选择有效的周期和方向。');
+   ensure(size(lots),'手数范围为 0.01 至 1.00，按 0.01 手递增。');
+   const p={mode,side,lots:Math.round(lots*100)/100,stop,take,period,start:q.time,
+     entry:side===1?q.ask:q.bid,spread:price(q.ask-q.bid),last:q.time,gap:false,ambiguous:false,trace:[],compressed:false};
+   const mark=closingPrice(p,q);
+   checkLevels(side,mark,stop,take);
+   observe(p,q.time,mark);
+   return p;
+ }
+
+ function trigger(p,mark){
+   if(p.stop!==null&&p.side*(mark-p.stop)<=0)return '止损';
+   if(p.take!==null&&p.side*(mark-p.take)>=0)return '止盈';
+   return null;
+ }
+ function finish(p,t,exit,reason){
+   const net=pnl(p,exit);
+   ensure(net!==null,'无法核算模拟盈亏，请检查价格。');
+   observe(p,t,exit);
+   return Object.assign(p,{last:t,finished:t,exit,reason,net});
+ }
+
+ function minute(b){
+   return b&&timestamp('replay',b.t)&&!b.isOpen&&!b.forming&&!b.partialStart&&!b.sampledOnly&&
+     !b.incomplete&&!b.partial&&b.complete!==false&&b.isClosed!==false&&b.closed!==false&&
+     (b.source==null||b.source==='Exness')&&[b.o,b.h,b.l,b.c].every(positive)&&
+     b.l<=Math.min(b.o,b.c)&&b.h>=Math.max(b.o,b.c);
+ }
+ function update(p,q,now,bars=[]){
+   if(!p||p.finished||!valid(p.mode,q,now)||q.time<p.last)return p;
+   if(p.mode==='live'){
+     if(q.time-p.last>10)p.gap=true;
+     p.last=q.time;
+     const mark=closingPrice(p,q),reason=trigger(p,mark);
+     if(reason)return finish(p,q.time,mark,reason);
+     observe(p,q.time,mark);
+     return p;
+   }
+   if(q.time===p.last)return p;
+   const mark=bid=>p.side===1?bid:price(bid+p.spread);
+   for(const b of Array.isArray(bars)?bars:[]){
+     if(!b||b.t<p.last||b.t+60>q.time||!minute(b))continue;
+     if(b.t>p.last)p.gap=true;
+     const end=b.t+60;
+     // 先检验这一分钟的开盘。跳空时不假设还能按原来的触发价成交。
+     const opening=mark(b.o),first=trigger(p,opening);
+     if(first)return finish(p,end,opening,first);
+     const loss=trigger(p,mark(p.side===1?b.l:b.h))==='止损';
+     const gain=trigger(p,mark(p.side===1?b.h:b.l))==='止盈';
+     if(loss||gain){
+       p.ambiguous=loss&&gain;
+       return finish(p,end,loss?p.stop:p.take,loss?'止损':'止盈');
+     }
+     p.last=end;
+     observe(p,end,mark(b.c));
+   }
+   if(p.last<q.time){
+     // 跳过缺失分钟，仅以仍可核对的最新分钟收价继续，不捏造缺口内的路径。
+     p.gap=true;
+     p.last=q.time;
+     const last=closingPrice(p,q),reason=trigger(p,last);
+     if(reason)return finish(p,q.time,last,reason);
+     observe(p,q.time,last);
+   }
+   return p;
+ }
+
+ function actionable(p,q,now){
+   ensure(p&&!p.finished,'模拟持仓已结束或不存在。');
+   ensure(valid(p.mode,q,now),'请等待当前模式的有效报价。');
+   ensure(q.time>=p.last,'报价已回退，请返回原跟踪时刻。');
+   ensure(p.mode!=='replay'||q.time===p.last,'请先核对跳转期间的完整分钟线。');
+ }
+ function close(p,q,now){
+   actionable(p,q,now);
+   update(p,q,now);
+   return p.finished?p:finish(p,q.time,closingPrice(p,q),'手动平仓');
+ }
+ function amend(p,levels,q,now){
+   actionable(p,q,now);
+   const {stop=p.stop,take=p.take}=levels||{};
+   checkLevels(p.side,closingPrice(p,q),stop,take);
+   update(p,q,now);
+   return p.finished?p:Object.assign(p,{stop,take});
+ }
+
+ function restore(raw){
+   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+   const {mode,side,lots,stop,take,period,start,entry,spread,last,gap,ambiguous=false,
+     finished,exit,reason,net,trace=[],compressed=false}=raw;
+   if(!timestamp(mode,start)||!timestamp(mode,last)||last<start||!periodOK(period)||
+      !direction(side)||!size(lots)||!positive(entry)||!Number.isFinite(spread)||spread<0||
+      (side===1&&spread>=entry)||!level(stop)||!level(take)||
+      (stop!==null&&take!==null&&side*(take-stop)<=0)||
+      typeof gap!=='boolean'||typeof ambiguous!=='boolean')return null;
+   if(!Array.isArray(trace)||trace.length>traceLimit||typeof compressed!=='boolean'||
+      (compressed&&trace.length<2))return null;
+   const p={mode,side,lots,stop,take,period,start,entry,spread,last,gap,ambiguous,trace:[],compressed};
+   // 旧记录无轨迹时保留空数组。若旧持仓继续跟踪，仅保存恢复后的真实观察。
+   for(const point of trace){
+     if(!Array.isArray(point)||point.length!==2)return null;
+     const [t,mark]=point;
+     if(!timestamp(mode,t)||t<start||t>last||pnl(p,mark)===null||
+        (p.trace.length&&Math.floor(t)<=Math.floor(p.trace.at(-1)[0])))return null;
+     p.trace.push([t,mark]);
+   }
+   const tail=p.trace.at(-1);
+   if(tail&&(tail[0]!==last||finished!==undefined&&tail[1]!==exit))return null;
+   if(finished===undefined){
+     return ambiguous||[exit,reason,net].some(x=>x!==undefined)?null:p;
+   }
+   if(finished!==last||!positive(exit)||!Number.isFinite(net)||pnl(p,exit)!==net||
+      !['手动平仓','止盈','止损'].includes(reason)||
+      (reason!=='手动平仓'&&trigger(p,exit)!==reason)||
+      (ambiguous&&(mode!=='replay'||reason!=='止损'||take===null||exit!==stop)))return null;
+   return Object.assign(p,{finished,exit,reason,net});
+ }
+ root.GoldPaper=Object.freeze({open,valid,pnl,update,amend,close,restore});
+})(typeof window==='undefined'?globalThis:window);

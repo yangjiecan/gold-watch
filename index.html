@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=0709cdc330">
+<link rel="stylesheet" href="style.css?v=79c09a58fe">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -34,7 +34,7 @@
 <div id="board" class="dashboard">
 <section class="card chartCard" id="chartCard" aria-label="黄金 K 线图表">
  <div class="chartHead">
-  <div class="asset"><span class="goldcoin" data-i="gold"></span><h1>现货黄金</h1><span id="symbol">XAUUSD</span><span id="status" class="pill">连接中</span></div>
+  <div class="asset"><span class="goldcoin" data-i="gold"></span><h1>现货黄金</h1><span id="symbol">XAUUSD</span><span id="status" class="pill">连接中</span><button type="button" id="paperToggle" aria-controls="paperPanel" aria-expanded="false" hidden><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="2" width="14" height="16" rx="2"/><path d="M6 6h8M6 10h5m-5 4h3m5-4v6m-3-3h6"/></svg><span id="paperToggleText">模拟下单</span></button></div>
   <div class="quote"><strong id="price">—</strong><span id="delta">等待报价</span></div>
   <div class="metadata"><span id="quotedetail">美元 / 盎司</span><span id="stamp"></span></div>
  </div>
@@ -63,6 +63,84 @@
    <span>低 <b id="higherLow">—</b></span><span><span id="higherCloseLabel">收</span> <b id="higherClose">—</b></span>
    <span id="higherMean">MA20 <b id="higherAverage">—</b></span>
   </span><span id="countdown"></span></div>
+ <section id="paperDock" aria-label="模拟交易" hidden>
+  <div class="paperHead">
+   <div class="paperIdentity"><strong id="paperName">模拟账户</strong><small id="paperMode"></small></div>
+   <div class="paperMini" id="paperMini"><span id="paperCompact">暂无持仓</span><b id="paperMiniNet"></b></div>
+   <div class="paperTools">
+    <button type="button" id="paperPractice" hidden>去回放练习</button>
+    <button type="button" id="paperManage" aria-expanded="false" aria-controls="paperPanel">展开</button>
+   </div>
+  </div>
+  <div id="paperPanel" hidden>
+   <div class="paperStats">
+    <div>余额 <b id="paperBalance">—</b></div><div>净值 <b id="paperEquity">—</b></div>
+    <div>已实现盈亏 <b id="paperRealized">—</b></div><div>浮动盈亏 <b id="paperFloat">—</b></div>
+   </div>
+   <p id="paperSource"></p>
+   <div id="paperOrder">
+    <div id="paperSides" role="group" aria-label="选择模拟方向">
+     <button id="paperBuy" type="button" aria-pressed="false"><span>↗ 做多 · 买入</span><b id="paperAsk">—</b></button>
+     <button id="paperSell" type="button" aria-pressed="false"><span>↘ 做空 · 卖出</span><b id="paperBid">—</b></button>
+    </div>
+    <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span><button type="button" id="paperLayer" aria-pressed="true" aria-controls="chart">模拟价位线</button></div>
+    <div id="paperTrack" class="pnlCard" hidden>
+     <div class="pnlHeader"><strong>持仓盈亏 · 美元</strong><span id="trackTime"></span><b id="trackValue"></b></div>
+     <div class="pnlPlot">
+      <svg viewBox="0 0 600 88" preserveAspectRatio="none" aria-label="模拟持仓浮动盈亏走势" role="img">
+       <line x1="0" x2="600"></line><polyline fill="none"></polyline>
+      </svg><i></i>
+     </div>
+     <div id="trackRange"></div>
+    </div>
+    <div class="paperFields">
+     <label>手数 <input type="number" min="0.01" max="1" step="0.01" id="paperLots" inputmode="decimal" value="0.01" required></label>
+     <label>止损价<input id="paperStop" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
+     <label>止盈价<input id="paperTake" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
+     <label id="paperSpreadBox" hidden>假设点差<input id="paperSpread" type="number" min="0" max="10" step="0.001" value="0.200" inputmode="decimal" required></label>
+    </div>
+    <p id="paperEstimate"></p>
+    <div class="paperActions">
+     <button type="button" class="link" id="paperPrefill" hidden>带入 5 分钟参考价位</button>
+     <div id="paperTransport" hidden>
+      <label id="autoStartLabel"><input id="paperAutoStart" type="checkbox" checked>开仓后自动播放</label>
+      <button type="button" id="paperAuto" aria-pressed="false">连续播放</button>
+      <select id="paperSpeed" aria-label="每根历史分钟线的播放时长"><option value="1000">1 秒 / 根</option><option value="2000">2 秒 / 根</option><option value="500">0.5 秒 / 根</option></select>
+      <button type="button" id="paperStep" class="outline">前进 1 分钟</button>
+     </div>
+     <div class="grow"></div>
+     <button type="button" class="outline" id="paperAmend" hidden>更新止盈止损</button>
+     <button type="button" class="primary" id="paperSubmit" disabled>确认模拟下单</button>
+     <button type="button" id="paperClose" hidden>模拟平仓</button>
+    </div>
+   </div>
+   <p id="paperFeedback" role="status" hidden></p>
+   <div class="paperRecords">
+    <details id="paperReview">
+     <summary id="paperSummary">模拟成交记录</summary>
+     <div id="paperResults"></div>
+     <div id="paperHistory"></div>
+    </details>
+    <button type="button" id="paperExamples" class="link">示例复盘 · 3 笔</button>
+    <button type="button" id="paperReset" class="link">重置模拟账户</button>
+   </div>
+   <section id="paperInspect" class="pnlCard" hidden aria-label="模拟订单复盘">
+    <div class="pnlHeader"><strong id="inspectTitle">单笔复盘</strong><select id="examplePicker" aria-label="选择示例" hidden><option value="0">01 · 做多止盈</option><option value="1">02 · 做空止损</option><option value="2">03 · 手动平仓</option></select><button type="button" id="closeInspect" class="link">关闭复盘</button></div>
+    <p id="inspectInfo"></p>
+    <div class="pnlPlot">
+     <svg viewBox="0 0 600 88" preserveAspectRatio="none" aria-label="模拟订单盈亏变化" role="img">
+      <line x1="0" x2="600"></line><polyline fill="none"></polyline>
+     </svg><i></i>
+     <input id="inspectSlider" type="range" min="0" max="0" value="0" step="1" aria-label="滑动查看每个采样点的模拟盈亏">
+    </div>
+    <div class="pnlHeader"><button type="button" id="playInspect">播放复盘</button><output id="inspectTime" for="inspectSlider"></output><b id="inspectValue"></b></div>
+    <p id="inspectRange"></p>
+    <p id="inspectNote"></p>
+   </section>
+   <div id="paperConfirm" hidden><span id="paperResetNote"></span><button type="button" class="outline" id="paperCancel">取消</button><button type="button" class="outline" id="paperResetYes">确认重置</button></div>
+   <p class="paperRules" id="paperRules"></p>
+  </div>
+ </section>
 </section>
 <section id="orderCheck" class="card" aria-labelledby="checkTitle" hidden>
  <div class="row guideHead">
@@ -204,14 +282,14 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=d4ea24859e"></script>
+<script src="chart.js?v=985e66f60a"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
 <script src="next-candle.js?v=ac3a8aa6e8"></script>
-<script src="trade-engine.js?v=f0f2e2f70c"></script>
+<script src="trade-engine.js?v=2b7a56fd5b"></script>
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=3e3a940c4d"></script>
+<script src="app.js?v=2d44f89001"></script>
 </body></html>

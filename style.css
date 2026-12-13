@@ -290,5 +290,131 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  #guidePrices{grid-template-columns:repeat(2,minmax(0,1fr))}
  .guideStats{gap:2px}
 }
+/* 练习账户仅在当前图表内展示，避免与真实订单入口混淆。 */
+#chartCard .asset{flex-wrap:wrap}
+#paperToggle{padding:5px 10px;gap:5px;border-radius:7px;background:#21303c;color:#fff;font-weight:600;font-size:12px}
+#paperToggle svg{color:#f3cc7d}
+#paperToggle:hover,#paperToggle[aria-expanded=true]{background:#344855}
+#paperDock{font-size:13px;line-height:1.55;text-align:left;border-top:1px solid var(--border);background:#fbfcfd;padding:0 23px;font-variant-numeric:tabular-nums}
+.paperHead,.paperIdentity,.paperMini,.paperTools,.paperActions,.paperRecords,#paperConfirm,#paperPosition{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.paperHead{justify-content:space-between;gap:6px 16px;min-height:52px;padding:10px 0}
+.paperIdentity strong{font-size:14px}
+.paperIdentity small{font-size:11px;color:#805b19;background:#fbf2db;padding:2px 6px;border-radius:4px}
+.paperMini{color:var(--sub);font-size:12px;margin-right:auto}
+#paperMiniNet{color:var(--ink)}
+#paperPractice,#paperManage{color:#78551a;font-size:12px;font-weight:600;min-height:29px;padding:3px 9px;border-radius:6px}
+#paperPractice{background:#f9efd8}
+#paperManage{border:1px solid #dbe1e7;background:#fff;color:#344557}
+#paperPanel{border-top:1px solid var(--border);padding:14px 0 16px}
+.paperStats,.paperFields{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.paperStats{color:var(--sub);font-size:12px}
+.paperStats b{font-size:17px;color:var(--ink);display:block;margin-top:2px;overflow-wrap:anywhere}
+#paperSource{margin:9px 0;color:var(--sub);font-size:12px}
+#paperSides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#paperSides button{border:1px solid var(--border);justify-content:space-between;white-space:normal;flex-wrap:wrap;padding:9px 13px;border-radius:9px;font-weight:600;background:#fff;color:var(--side)}
+#paperSides b{font-size:17px}
+#paperBuy{--side:#ad392e;--wash:#fff3ef}
+#paperSell{--side:#207044;--wash:#eff9f0}
+#paperSides button:hover,#paperSides button[aria-pressed=true]{background:var(--wash);border-color:var(--side)}
+#paperSides button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--side)}
+#paperPosition{border-radius:8px;padding:9px 13px;background:#eaf0f5;gap:6px 18px;color:#354858}
+#paperSide{color:#18212c;font-size:14px}
+#paperLayer{margin-left:auto;padding:3px 9px;background:#fff;border:1px solid #cdd8e3;font-size:12px;border-radius:6px;color:var(--sub)}
+#paperLayer[aria-pressed=true]{background:#3c5575;color:#fff;border-color:#3c5575}
+.paperActions{margin-top:10px}
+.paperFields{margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.paperFields label{display:grid;min-width:0;gap:4px;font-size:12px;color:var(--sub)}
+.paperFields input{min-width:0;width:100%;padding:8px 10px;color:var(--ink);background:#fff;font-size:14px;line-height:1.4;border:1px solid #d6dee4;border-radius:7px;outline-color:var(--gold)}
+.paperFields input:disabled{color:var(--sub);background:#f1f3f5}
+#paperDock .paperActions button{min-height:37px;font-size:13px;font-weight:600;padding:7px 13px}
+#paperDock .paperActions .link{padding-inline:0;color:#896017}
+#paperClose{background:#21303c;color:white;border-radius:8px}
+#paperSubmit:not(:disabled):hover,#paperClose:hover{background:#344855;color:#fff}
+#paperEstimate,.paperRules,#paperFeedback{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+#paperEstimate:not(:empty),.paperRules{margin-top:9px}
+#paperFeedback{border-radius:6px;background:#eaf5f2;color:#1f685c;margin-top:10px;padding:7px 10px}
+#paperFeedback[data-error=true],#paperConfirm{background:#fff2e4;color:#8e4c1e}
+.paperRecords{margin-top:13px;border-top:1px solid var(--border);padding-top:10px;align-items:baseline;justify-content:space-between}
+#paperReview{flex:1 1 auto;min-width:0}
+#paperReview[open]{flex-basis:100%}
+#paperReview summary{color:#80591b;font-weight:600;cursor:pointer}
+#paperResults,#paperHistory{font-size:12px;color:var(--sub)}
+#paperResults{margin-top:8px}
+#paperHistory>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding-block:9px;border-bottom:1px solid var(--border)}
+#paperHistory b{color:var(--ink)}
+#paperHistory small{grid-column:1/-1;line-height:1.65;font-size:12px}
+#paperReset{font-size:12px}
+#paperConfirm{padding:8px 12px;border-radius:7px;margin-top:7px}
+#paperConfirm span{flex:1 1 220px}
+#paperConfirm button{font-size:12px;padding:6px 10px}
+#paperResetYes{color:#983827}
+@media(max-width:650px){
+ #paperDock{padding:0 12px}
+ .paperStats,.paperFields{grid-template-columns:1fr 1fr}
+ .paperFields input{font-size:16px}
+ .paperFields:has(#paperSpreadBox[hidden]){grid-template-columns:0.76fr 1fr 1fr;gap:6px}
+ .paperFields input{padding-inline:6px}
+ #paperLayer{margin-left:0}
+ .paperHead{gap:7px}
+ .paperMini{order:3;flex-basis:100%}
+ #paperDock .paperActions button{padding-inline:10px}
+ #paperSides button{flex-direction:column;padding:8px 5px;gap:1px}
+ #paperToggle{margin-left:auto;padding:5px 7px}
+ .paperIdentity{gap:4px}
+ #paperPractice,#paperManage{padding:4px 6px}
+}
+@media(max-width:430px){
+ #chartCard .asset:has(#paperToggle:not([hidden])) #symbol{display:none}
+ #paperToggle svg{display:none}
+}
+@media(max-width:370px){
+ #chartCard .asset:has(#paperToggle:not([hidden])) .goldcoin{display:none}
+ #paperDock .paperActions .grow{display:none}
+ .paperActions{justify-content:space-between}
+ #paperDock .paperActions button{padding-inline:7px;font-size:12px}
+}
+#paperTransport{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#autoStartLabel{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#435769;padding-right:5px}
+#autoStartLabel input{accent-color:var(--green);margin:0;width:15px;height:15px;cursor:pointer}
+@media(max-width:650px){#autoStartLabel{flex-basis:100%;padding:5px 0}}
+#paperTransport select,#examplePicker{background:#fff;padding:5px 6px;border:1px solid #d7dfe6;border-radius:6px;min-height:32px;font-size:12px}
+#paperDock #paperTransport button{min-height:32px;padding:5px 9px;font-size:12px}
+#paperAuto,#playInspect{background:#e0f2ed;color:#176454;border-radius:7px;padding:5px 10px;font-weight:600}
+#paperAuto[aria-pressed=true]{background:#fbefd4;color:#875914}
+#paperHistory>div button{justify-self:start;background:#edf3f8;border-radius:5px;padding:4px 10px;color:#365574;font-size:12px}
+#paperExamples{color:#80591b;font-weight:600;font-size:12px}
+.pnlCard{padding:11px 13px;background:#fff;border:1px solid #e3e9ee;border-radius:10px;font-size:12px;color:var(--sub);margin-top:11px}
+.pnlHeader{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.pnlHeader strong{color:#273849;font-size:13px}
+.pnlHeader b,#closeInspect{margin-left:auto}
+.pnlHeader b{font-size:17px;color:var(--ink);line-height:1.4}
+.pnlCard p{margin-top:6px}
+.pnlPlot{position:relative;height:80px;margin:6px 5px}
+#paperInspect .pnlPlot{height:118px}
+.pnlPlot svg,.pnlPlot input{position:absolute;inset:0;width:100%;height:100%;margin:0}
+.pnlPlot line{stroke:#c6d1d9;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.pnlPlot polyline{stroke:var(--green);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.pnlPlot[data-negative=true] polyline{stroke:var(--red)}
+.pnlPlot i{position:absolute;width:10px;height:10px;border-radius:50%;background:#365574;border:2px solid #fff;box-shadow:0 0 0 1px #273e5055;transform:translate(-50%,-50%)}
+.pnlPlot input{opacity:0;cursor:ew-resize}
+.pnlPlot:focus-within{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
+#trackValue,#paperFloat,#paperMiniNet{transition:background-color .3s}
+@keyframes paperPlus{from{background:#e0eaf3}to{background:transparent}}
+@keyframes paperMinus{from{background:#f6e4ca}to{background:transparent}}
+@media(prefers-reduced-motion:no-preference){
+ [data-flash=rise]{animation:paperPlus .65s}
+ [data-flash=fall]{animation:paperMinus .65s}
+}
+@media(max-width:480px){
+ #paperTransport{width:100%;gap:4px;justify-content:space-between}
+ #paperDock #paperTransport button{padding-inline:6px}
+ .paperActions #paperTransport:not([hidden])+.grow{display:none}
+ #paperTransport select{padding-inline:2px}
+ .pnlCard{padding:9px}
+ .pnlHeader{gap:4px 8px}
+ #trackTime{order:3;flex-basis:100%}
+ #inspectTime{order:3;flex-basis:100%}
+ #examplePicker{order:3;flex-basis:100%}
+}
 
 .publicInfo{margin:16px 0 12px;font-size:13px;line-height:1.7;color:var(--sub)}
