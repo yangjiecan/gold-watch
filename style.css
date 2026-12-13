@@ -444,6 +444,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoCloud details{font-size:12px;margin-top:12px}
 #autoLedger>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;padding:8px 0;border-bottom:1px solid var(--border)}
 #autoLedger small{width:100%}
+#autoOlder{margin:9px 9px 0 0;font-size:12px;color:#375775;font-weight:600;padding:6px 10px;border-radius:6px;background:#eef3f8}
+#autoPageHint{color:var(--sub);line-height:1.6}
 #autoCloud .autoInfo summary{color:var(--sub)}
 @media(max-width:650px){
  #autoCloud{padding:11px 12px}

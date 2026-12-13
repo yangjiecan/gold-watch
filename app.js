@@ -2150,7 +2150,7 @@ const autoCloud=(()=>{
  const endpoint='https://gold-paper-forward.gold-watch-3e72c8b84.workers.dev/summary';
  const name={full:'常规退出',guard:'浮盈保护',first:'保护与逆向先到'};
  const tabs=[...document.querySelectorAll('[data-auto-period]')];
- let data=null,selected=300,loading=false,error=false,updated=0,lastRender='';
+ let data=null,selected=300,loading=false,error=false,updated=0,lastRender='',page=null;
  const text=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s};
  function line(parent,tag,value,css=''){
     const node=document.createElement(tag);node.textContent=value;node.className=css;parent.append(node);
@@ -2179,10 +2179,16 @@ const autoCloud=(()=>{
           add([name[k],m.wins+' / '+m.n,signed(m.net),fmt(m.drawdown)]);
        }
     }
-    const list=$('autoLedger');list.replaceChildren();
-    const details=b.details.slice(0,30);
-    text('autoTradeTitle','近期模拟单 · '+details.length+' 笔');
-    if(!details.length)list.textContent='还没有近期平仓明细。';
+    // 心跳刷新不得清掉用户已展开的历史。换组或有新成交时重新定位到最新一页。
+    if(page?.period===selected&&page.count===b.count&&page.startedAt===data.startedAt)return;
+    page={period:selected,count:b.count,startedAt:data.startedAt,before:b.before??null};
+    $('autoLedger').replaceChildren();
+    text('autoTradeTitle','云端模拟成交 · 共 '+b.count+' 笔');
+    if(!b.details.length)text('autoLedger','暂无已平仓的云端模拟单。');
+    appendTrades(b.details);
+ }
+ function appendTrades(details){
+    const list=$('autoLedger');
     for(const item of details){
        const row=document.createElement('div');
        line(row,'b',quoteTime(item.finished)+' · '+(item.side===1?'多头':'空头')+' · '+item.reason);
@@ -2190,7 +2196,34 @@ const autoCloud=(()=>{
        line(row,'small','开仓 '+quoteTime(item.start)+'　'+fmt(item.entry)+' → '+fmt(item.exit)+'　入场点差 '+fmt(item.spread)+'　'+(name[item.policy]||''));
        list.append(row);
     }
+    $('autoOlder').hidden=page.before==null;
+    $('autoOlder').disabled=false;
+    text('autoPageHint',page.before!=null?'已显示 '+list.childElementCount+' 笔':'');
  }
+ $('autoOlder').onclick=async()=>{
+    const batch=page;
+    if(!batch?.before||batch.period!==selected||$('autoOlder').disabled)return;
+    $('autoOlder').disabled=true;text('autoPageHint','正在读取更早的成交…');
+    try{
+       const url=new URL('history',endpoint);
+       url.searchParams.set('period',String(batch.period));
+       url.searchParams.set('before',String(batch.before));
+       const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+       if(!response.ok)throw Error();
+       const earlier=await response.json();
+       if(page!==batch||batch.period!==selected)return;
+       if(earlier.period!==batch.period||!Array.isArray(earlier.details)||!earlier.details.length||earlier.details.length>30||
+          !earlier.details.every(row=>row&&Number.isFinite(row.finished)&&Number.isFinite(row.net))||
+          (earlier.before!==null&&(!Number.isSafeInteger(earlier.before)||earlier.before<=1||
+             earlier.before!==batch.before-earlier.details.length)))throw Error();
+       batch.before=earlier.before;
+       appendTrades(earlier.details);
+    }catch{
+       if(page===batch)text('autoPageHint','读取失败，请重试。');
+    }finally{
+       if(page===batch)$('autoOlder').disabled=false;
+    }
+ };
  function paint(){
     const now=Date.now()/1000,b=data?.books?.[selected];
     const missing=!data||!data.heartbeat;
