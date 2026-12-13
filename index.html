@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=b26802f4db">
+<link rel="stylesheet" href="style.css?v=6a1dc69746">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -170,6 +170,27 @@
      <div id="variantRows" class="variantTable"></div>
      <div id="autoRecap"></div>
      <p id="autoExtra"></p>
+     <details id="trialPanel" hidden>
+      <summary>新旧版本对照 · B 至 E</summary>
+      <div class="autoBar trialTop">
+       <label for="trialCode">选择策略</label>
+       <select id="trialCode">
+        <option value="B">B · 回踩力度</option><option value="C">C · 多周期趋势</option>
+        <option value="D" selected>D · 保留原止盈</option><option value="E">E · 二次确认</option>
+       </select>
+      </div>
+      <p id="trialRule"></p>
+      <div class="trialLabel"><strong>云端同期模拟</strong><span id="trialSince"></span></div>
+      <div id="trialLiveRows" class="variantTable"></div>
+      <p id="trialRecap"></p>
+      <p id="trialPosition"></p>
+      <button id="trialLoad" type="button" class="link">查看候选版成交</button>
+      <div id="trialLedger"></div><span id="trialHint" role="status"></span>
+      <div class="trialLabel"><strong>历史复核 · Exness</strong><span>2025 年初至 2026-12-10</span></div>
+      <div id="trialPastRows" class="variantTable"></div>
+      <p id="trialPastNote"></p>
+      <p>每笔按 1 盎司计，含点差，不含滑点、佣金和隔夜费。历史用卖价 K 线、双边报价核对，与云端来源和采样频率不同。两版独立持仓，成交机会可能不同。候选版不参与主策略决策。</p>
+     </details>
      <section id="variantHistory" hidden>
       <div class="autoBar"><strong id="variantName"></strong><button type="button" id="variantClose" class="link">收起明细</button></div>
       <p id="variantRule"></p><p id="variantPosition"></p>
@@ -302,6 +323,12 @@
    <p id="explain">正在同步行情，请稍候。</p>
   </div>
   <div id="signalCountdown" hidden></div>
+  <p id="decisionConflict" hidden></p>
+  <dl id="decisionContext" hidden aria-label="综合核对">
+   <div><dt>趋势</dt><dd id="decisionTrend"></dd></div>
+   <div><dt>色块</dt><dd id="decisionZone"></dd></div>
+   <div><dt>退出</dt><dd id="decisionExit"></dd></div>
+  </dl>
   <div id="signalOdds" hidden></div>
   <div id="active" class="activeAlerts" hidden></div>
  </section>
@@ -362,5 +389,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=adf2f7c9db"></script>
+<script src="app.js?v=d87086591d"></script>
 </body></html>

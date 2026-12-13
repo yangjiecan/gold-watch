@@ -474,6 +474,26 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .variantRow .variantCount{color:var(--sub)}
 #autoRecap{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f4f7fa;color:#36506a;font-size:12px;line-height:1.65}
 #autoRecap strong,#variantHistory strong{color:var(--ink)}
+#signalCard[data-against=true][data-tone=ready] h3{color:#925d12}
+#decisionConflict{margin:10px 0 0;padding:7px 10px;border-left:3px solid #c89132;background:#fff7e7;color:#805415;line-height:1.6;font-size:12px}
+#decisionContext{display:grid;gap:7px;margin:12px 0 0;padding:11px 12px;border-radius:8px;background:#f4f7f9;font-size:12px;line-height:1.55}
+#decisionContext>div{display:flex;align-items:baseline;gap:12px}
+#decisionContext dt{flex:none;color:var(--sub)}
+#decisionContext dd{min-width:0;overflow-wrap:anywhere;color:#29465b;margin:0 0 0 auto;text-align:right;font-weight:550}
+#signalCard[data-tone=exit] #decisionExit{color:#a13a31}
+#trialPanel{border:1px solid #dbe5eb;border-radius:9px;padding:10px 12px;background:#fbfcfd}
+#trialPanel>summary{color:#304d65;font-size:13px}
+#trialPanel .trialTop,.trialLabel{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:12px}
+#trialCode{font-size:12px;max-width:100%;padding:5px 9px;color:var(--ink)}
+.trialLabel strong{color:var(--ink)}
+.trialLabel span{color:var(--sub);font-size:11px}
+#trialRecap{padding:7px 9px;background:#eef3f8;border-radius:6px;color:#344f65}
+#trialPanel [data-version=new]{background:#f1f7fb}
+#trialLoad{color:#315874;font-weight:600;font-size:12px;margin-top:8px}
+#trialLedger>div{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}
+#trialLedger small{flex-basis:100%;font-size:12px;line-height:1.6}
+#trialHint:not(:empty){display:block;margin-top:6px}
+@media(max-width:600px){#trialPanel{padding:9px 7px}#trialPanel .variantRow{grid-template-columns:.92fr 1fr 1fr 1fr;font-size:11px;gap:2px;padding:8px 4px}}
 #autoRecap>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
 #variantHistory{border:1px solid #dfe6ec;background:#fafcfd;border-radius:8px;margin:12px 0;padding:12px}
 #variantClose{margin-left:auto;color:#526780}
