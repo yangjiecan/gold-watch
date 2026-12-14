@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=272085f50d">
+<link rel="stylesheet" href="style.css?v=f341c51208">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -191,6 +191,45 @@
    <details id="holdingChecks" hidden>
     <summary id="holdingCheckTitle">验证策略持仓</summary>
     <div id="holdingCheckList"></div>
+   </details>
+  </section>
+  <section id="composite" hidden aria-labelledby="compositeTitle">
+   <div class="autoBar">
+    <h3 id="compositeTitle"><i>F</i>综合筛选</h3>
+    <span>独立验证 · 不发跟单提醒</span>
+    <span id="compositeTime"></span>
+   </div>
+   <div id="compositeDecision" class="autoBar">
+    <strong id="compositeState" role="status"></strong>
+    <b id="compositeMarket"></b>
+    <span id="compositeReason"></span>
+   </div>
+   <div id="compositePosition"></div>
+   <div id="compositeFrames" aria-label="各周期核对结果"></div>
+   <p id="compositeScore"></p>
+   <details id="compositeReview">
+    <summary id="compositeSummary"></summary>
+    <p id="compositeSince"></p>
+    <div id="compositeStats" class="autoNumbers"></div>
+    <p id="compositeStreak"></p>
+    <div id="compositeReference"></div>
+    <div id="compositeBatches"></div>
+    <div id="compositeMarkets"></div>
+    <div id="compositeSkips"></div>
+    <details>
+     <summary id="compositeTrades"></summary>
+     <div id="compositeLedger"></div>
+    </details>
+    <details>
+     <summary>怎样筛选？历史回测怎么样？</summary>
+     <p>1 小时和 30 分钟判断趋势。等 5 分钟突破色块收盘，再看首根 1 分钟线能否回踩后站稳。剧烈波动、报价稀疏、回吐过多或点差过大时跳过。</p>
+     <p>从 2022–2025 年 67 笔 Exness 历史模拟中找出最相似的 30 笔。要求至少一半盈利，平均每笔净额超过 0.05 美元。历史占比不能当作这笔的盈利概率。</p>
+     <p>初始止损参考波幅和点差。趋势行情止盈距离为初始风险的 1.25 倍，震荡时为 1 倍。浮盈分别达到初始风险的 1 倍或 0.75 倍后，跟踪最高浮盈，保留半倍风险的回撤空间。</p>
+     <p>2026 年 1 月 1 日至 12 月 10 日（UTC）探索性回测</p>
+     <div class="studyLine"><b>F 综合筛选</b><span>8 / 14 笔盈利 · 净额 +23.82 · 最大回撤 22.61</span></div>
+     <div class="studyLine"><b>C 回踩确认 · 5 分钟</b><span>29 / 50 笔盈利 · 净额 +87.39 · 最大回撤 52.39</span></div>
+     <p>此处两组均按 Exness 卖价核验信号，与旧表的中间价核验不同。用当时买卖价计算，已含点差，单位为美元。F 组样本少，加入相似度筛选前后完整成交结果相同，尚未证明能提高胜率。历史结果不计入云端复盘。</p>
+    </details>
    </details>
   </section>
   <section id="autoGroups" hidden aria-labelledby="groupTitle">
@@ -491,5 +530,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=f00e3265e4"></script>
+<script src="app.js?v=1174d801e9"></script>
 </body></html>

@@ -474,6 +474,32 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #entryLocate{background:#ffcf7d;color:#162738;border-color:#ffcf7d}
 #strategySwitch{margin-bottom:12px}
 #autoHoldings:focus{outline:2px solid #c5943b;outline-offset:3px}
+#composite{container-type:inline-size;margin-top:12px;border:1px solid #d9e2e9;border-radius:10px;padding:12px 14px;background:#fff;font-size:12px;overflow-wrap:anywhere;scroll-margin-top:72px}
+#composite[data-held=true]{border-color:#89aac5;background:#f8fbfe;box-shadow:inset 3px 0 #38698f}
+#composite[data-held=true] #compositeState{color:#214f78}
+#composite[data-held=true] #compositeState::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#38698f;margin-right:6px;vertical-align:2px}
+#compositeTitle{color:var(--ink);display:flex;gap:7px;align-items:center;font-size:14px;letter-spacing:0}
+#compositeTitle i{background:#203c51;color:#ffe1a8;font-size:12px;font-style:normal;padding:2px 6px;border-radius:5px}
+#compositeTime{margin-left:auto;color:var(--sub)}
+#compositeDecision{margin:9px 0 0}
+#compositeState{color:var(--ink);font-size:16px}
+#compositeMarket:not(:empty){padding:2px 7px;border-radius:5px;font-size:12px;background:var(--tint);color:#83591b}
+#compositeFrames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#f4f7f9;padding-block:8px;border-radius:7px;margin-top:10px}
+#compositeFrames>div{display:flex;justify-content:center;flex-wrap:wrap;gap:1px 8px;text-align:center}
+#compositeFrames>div+div{border-left:1px solid #dee6eb}
+#compositeFrames [data-side="1"]{color:#ad4135}
+#compositeFrames [data-side="-1"]{color:#22704e}
+#compositeReview{border-top:1px solid var(--border);padding-top:9px}
+#compositeReview strong{color:var(--ink);display:block;margin-top:12px}
+#compositeReview summary{line-height:1.7}
+#compositeLedger small{width:100%;font-size:12px}
+#compositeLedger{max-height:340px;overflow:auto}
+@container(max-width:480px){
+ #compositeTime{margin-left:0;width:100%}
+ #compositeReason{width:100%}
+ #compositeFrames>div{flex-direction:column}
+ #compositeStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #autoGroups{margin:14px 0 2px;container-type:inline-size}
 #autoGroups h3{font-size:14px;color:var(--ink);letter-spacing:0;margin-right:auto}
 #autoGroups p,#groupActivity,#studyStart{margin-top:2px;color:var(--sub);font-size:12px}

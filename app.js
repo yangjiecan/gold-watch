@@ -2376,9 +2376,14 @@ const autoCloud=(()=>{
     chosenLab=Number(btn.dataset.lab);clearVariant();comparisonKey='';lastRender='';paint();
  };
  // 两个周期的主仓始终可见。平行验证可能使用同一入场信号，不能合计为主仓。
- let holdings=[],checks=[],holdingKey='';
+ let holdings=[],checks=[],holdingKey='',composite=null;
+ const hasPositions=()=>!!(holdings.length||checks.length||composite?.position);
  function readHoldings(){
     holdings=[];checks=[];
+    // 综合组只有一份跨周期账本，不占用主仓或五组的统计名额。
+    const f=data.composite;
+    composite=f&&positionOK(f.position)&&[f.startedAt,f.n,f.wins,f.net,f.drawdown,f.interrupted,f.skipped].every(Number.isFinite)&&
+       [f.batches,f.regimes,f.details].every(a=>Array.isArray(a)&&a.length<=30&&a.every(x=>Number.isFinite(x?.net)))?f:null;
     for(const period of periods){
        const {position,comparison}=data.books[period];
        if(position)holdings.push({period,p:position});
@@ -2613,6 +2618,91 @@ const autoCloud=(()=>{
     line(pnl,'b',Number.isFinite(floating)?signed(floating):'待报价',tone(floating));
     row.append(pnl);list.append(row);
  }
+ // 同类历史由模型分组；云端新成交另计，不能把历史占比当成下一笔的概率。
+ function showComposite(stale,quoteOK){
+    const f=composite,card=$('composite');
+    card.hidden=!f;
+    if(!f)return;
+    const {decision:d,position:p,details}=f,score=d?.score;
+    const finished=details[0],late=d&&!p&&data.heartbeat-d.at>313;
+    const state=stale?'数据待更新':data.market==='closed'?'休市':p?'模拟持仓':
+       !d||late?'等待核对':d.accepted?'当前空仓':d.side?'已跳过':'暂不入场';
+    card.dataset.held=String(!!p&&quoteOK);
+    text('compositeState',state);
+    text('compositeMarket',d?.regime||'');
+    text('compositeTime',d?(p?'入场核对':'上次核对')+' · 北京 '+quoteTime(d.at):'');
+    let reason=d?.reason||'等待 5 分钟收盘后，用首根 1 分钟线确认回踩。';
+    if(!p&&d?.accepted)reason=finished?.start>=d.at?'上笔已平仓 · '+finished.reason+'，净额 '+signed(finished.net)+' 美元':'上次跟踪已结束，等待新信号。';
+    if(late)reason='上次核对已过期，等待新的完整行情。';
+    if(stale)reason='以下为上次记录，等待云端更新。';
+    text('compositeReason',reason);
+    const pos=$('compositePosition');
+    pos.replaceChildren();
+    if(p)holdingRow(pos,{p,period:300,label:stale?'上次记录':'F 综合筛选'},quoteOK&&Number.isFinite(p.mark));
+    const frames=$('compositeFrames');
+    frames.replaceChildren();frames.hidden=!d;
+    if(d){
+       for(const [title,value,flat] of [['1 小时',d.h1,'中性'],['30 分钟',d.m30,'中性'],['5 分钟',d.m5,'未突破'],['1 分钟',d.m1,'平盘']]){
+          const cell=line(frames,'div','');
+          line(cell,'span',title);
+          const words=title==='5 分钟'?['上破','下破']:title==='1 分钟'?['收涨','收跌']:['偏多','偏空'];
+          const signal=line(cell,'b',value===1?words[0]:value===-1?words[1]:value===0?flat:'待核');
+          signal.dataset.side=String(value);
+       }
+    }
+    $('compositeScore').hidden=!score?.n||late;
+    if(score?.n)text('compositeScore','Exness 2022–2025 年相似样本 · '+score.n+' 笔，盈利占比 '+rate(score.wins,score.n)+
+       '，每笔净额 '+signed(score.mean)+' 美元，平均盈亏比 '+fmt(score.ratio,2)+'。已计点差，仅供复盘。');
+    const key=[f.startedAt,f.n,f.checks,f.skipped,f.interrupted,f.reference?.n,f.reference?.interrupted,finished?.finished].join('/');
+    if(card.dataset.record===key)return;
+    card.dataset.record=key;
+    text('compositeSummary','F 组复盘 · 平仓 '+f.n+' 笔'+(f.n?' · '+signed(f.net)+' 美元':''));
+    text('compositeSince','北京 '+quoteTime(f.startedAt)+' 起 · ScoreCM 云端模拟，每笔 0.01 手，最多持有 60 分钟。金额为美元，已计点差，未计佣金、隔夜费和额外滑点。');
+    const stats=$('compositeStats');stats.replaceChildren();
+    for(const [title,value,css] of [['胜率',rate(f.wins,f.n)],['累计净额',signed(f.net),tone(f.net)],
+       ['平均每笔',signed(f.mean),tone(f.mean)],['最大回撤',fmt(f.drawdown)]]){
+       line(line(stats,'div',title),'b',f.n?value:'—',css);
+    }
+    text('compositeStreak','当前连亏 '+f.lossStreak+' 笔 · 最长连亏 '+f.maxLossStreak+' 笔 · 已核对 '+(f.checks??0)+' 次 · 筛掉 '+f.skipped+' 次突破 · 报价中断 '+f.interrupted+' 笔不计胜负');
+    const batches=$('compositeBatches'),markets=$('compositeMarkets');
+    batches.replaceChildren();markets.replaceChildren();
+    const summary=(container,title,x)=>{
+       const row=line(container,'div','','studyLine');
+       line(row,'b',title);
+       line(row,'span','盈利 '+x.wins+' / '+x.n+'　净额 '+signed(x.net)+'　回撤 '+fmt(x.drawdown));
+    };
+    const ref=$('compositeReference'),skips=$('compositeSkips');
+    ref.replaceChildren();skips.replaceChildren();
+    if(f.reference){
+       line(ref,'strong','同期对照 · 仅计 F 启用后新开的完整模拟单');
+       for(const [label,group] of [['F 综合筛选',f],['C 回踩确认 · 5 分钟',f.reference]]){
+          const row=line(ref,'div','','studyLine');
+          line(row,'b',label);
+          line(row,'span',group.n?'胜率 '+rate(group.wins,group.n)+' · '+group.n+' 笔 · 每笔 '+signed(group.mean)+' · 回撤 '+fmt(group.drawdown):'暂无完整成交');
+       }
+    }
+    if(f.skips?.length){
+       line(skips,'strong','最近跳过的突破 · 北京时间');
+       for(const x of f.skips){
+          const row=line(skips,'div','','studyLine');
+          line(row,'b',quoteTime(x.at)+' · '+(x.side===1?'上破':'下破'));
+          line(row,'span',x.regime+' · '+x.reason);
+       }
+    }
+    line(batches,'strong','每 5 笔复盘 · 下一组 '+f.n%5+'/5');
+    for(const b of f.batches)summary(batches,'第 '+(b.through-4)+'–'+b.through+' 笔 · '+quoteTime(b.at),b);
+    if(f.regimes.length)line(markets,'strong','按开仓时的行情分组');
+    for(const g of f.regimes)summary(markets,g.regime,g);
+    const ledger=$('compositeLedger');ledger.replaceChildren();
+    ledger.parentElement.hidden=!details.length;
+    text('compositeTrades','最近 '+details.length+' 笔模拟成交 · 北京时间');
+    for(const x of details){
+       const row=line(ledger,'article','','studyLine');
+       line(row,'b',quoteTime(x.finished)+' · '+(x.side===1?'多头':'空头')+' · '+x.reason);
+       line(row,'b',signed(x.net),tone(x.net));
+       line(row,'small',x.regime+' · '+quoteTime(x.start)+' 开仓 '+fmt(x.entry)+' → 平仓 '+fmt(x.exit)+'　止盈 '+fmt(x.take)+'　止损 '+fmt(x.stop));
+    }
+ }
  // 一个格子对应一个周期下的一套策略，点击只查看该组，不改变云端的运行状态。
  const groupCells=[];
  for(const id of ids){
@@ -2679,12 +2769,14 @@ const autoCloud=(()=>{
     extra.hidden=error||missing||!checks.length;
     if(error||missing){
        $('autoGroups').hidden=true;
+       $('composite').hidden=true;
        text('holdingCount','');text('holdingTime','');
        text('autoPosition',error?'暂时无法确认持仓，请刷新重试。':loading?'正在读取云端持仓…':'等待云端首次采样。');
        return;
     }
-    const active=holdings.length||checks.length;
+    const active=hasPositions();
     const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
+    showComposite(stale,quoteOK);
     showGroups(stale,quoteOK);
     text('holdingCount',(stale?'上次记录':'主策略')+' · '+holdings.length+' 笔');
     text('holdingTime','北京 '+quoteTime(active&&quoteOK?data.quoteTime:data.heartbeat)+(active&&quoteOK?' 报价':' 更新'));
@@ -3141,7 +3233,7 @@ const autoCloud=(()=>{
     const quoteOK=!missing&&!lag&&!error&&!closed&&data.market==='open'&&now-data.quoteTime<=10&&data.quoteTime<=now+10;
     const status=error?'无法连接':missing?(loading?'正在连接':data?'等待首次采样':'只读') :
        lag?'心跳延迟':closed?'休市 · 运行中':data.market==='error'?'行情连接中断':
-       data.market!=='open'?'行情延迟':(holdings.length||checks.length)&&!quoteOK?'报价延迟':'运行中';
+       data.market!=='open'?'行情延迟':hasPositions()&&!quoteOK?'报价延迟':'运行中';
     text('autoStatus',status);
     $('autoStatus').dataset.tone=error||lag||status.includes('延迟')||status.includes('中断')?'wait':
        status==='运行中'?'on':'';
@@ -3163,9 +3255,9 @@ const autoCloud=(()=>{
     showVariant(quoteOK);
     trialPosition(quoteOK);
  }
+ const positionOK=p=>p===null||p&&[1,-1].includes(p.side)&&Number.isSafeInteger(p.start)&&p.start>0&&p.start<1e11&&
+    [p.entry,p.stop,p.take].every(x=>Number.isFinite(x)&&x>0);
  function valid(d){
-    const positionOK=p=>p===null||p&&[1,-1].includes(p.side)&&Number.isSafeInteger(p.start)&&p.start>0&&p.start<1e11&&
-       [p.entry,p.stop,p.take].every(x=>Number.isFinite(x)&&x>0);
     return d?.version===1&&d.source==='ScoreCM'&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
       periods.every(p=>{
         const b=d.books?.[p],r=b?.review;
@@ -3192,7 +3284,7 @@ const autoCloud=(()=>{
     if($('autoCloud').hidden){entryAlerts.reset();return}
     if(document.hidden&&!entryAlerts.background())return;
     paint();
-    const active=holdings.length||checks.length;
+    const active=hasPositions();
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(Date.now()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;
