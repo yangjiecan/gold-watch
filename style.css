@@ -608,13 +608,22 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoStamp{color:var(--sub)}
 .autoNumbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:13px 0;font-size:12px}
 .autoNumbers b{display:block;font-size:19px;color:var(--ink);overflow-wrap:anywhere}
-#autoHoldings{margin-top:10px;padding:10px 13px 11px;border:1px solid #e0e8ee;border-radius:10px;background:#f7f9fb;container-type:inline-size}
-#holdingTitle{font-size:13px;color:var(--ink);letter-spacing:0;margin-right:auto}
-#holdingCount{color:#45627c;margin-left:4px;font-size:12px;font-weight:600}
-#holdingTime,#autoPosition,.holdingRow span{font-size:12px;color:#5e6e7e}
-#autoHoldings #autoRefresh{margin-left:0;color:#365a79;background:none;padding:3px 0}
-#autoHoldings #autoRefresh:hover{text-decoration:underline}
-#autoPosition{margin-top:5px;line-height:1.55}
+#autoHoldings{container-type:inline-size;margin-bottom:16px;padding:12px clamp(12px,1.6vw,24px);scroll-margin-top:12px;border:1px solid var(--border);border-radius:15px;background:white}
+.holdingBar,#holdingTitle,#holdingCount{display:flex;align-items:center;gap:9px}
+.holdingBar{flex-wrap:wrap;gap:7px 14px}
+#holdingTitle span{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--ink);color:#fed282;font-size:18px;font-weight:750}
+.holdingSource,#holdingTime{font-size:13px;color:var(--sub)}
+#holdingCount{padding:4px 10px;border-radius:7px;gap:6px;color:#526171;background:#eff3f6;font-size:13px;font-weight:650}
+#holdingCount::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#holdingTime{margin-left:auto;font-size:12px}
+#autoHoldings #autoRefresh{margin-left:0;padding:6px 12px;background:none;border:1px solid var(--border);color:inherit}
+#autoHoldings #autoRefresh:enabled:hover{border-color:currentColor}
+#autoHoldings[data-state=wait] #holdingCount{color:#935b0e;background:#fff1d3}
+#autoHoldings[data-state=wait] #autoPosition{margin-top:7px;color:#935b0e;font-size:13px}
+#autoHoldings[data-state=active]{--ink:#fff;--sub:#bfd0dd;--border:#ffffff30;--green:#62e5bb;--red:#ff9488;background:linear-gradient(115deg,#192733,#263b4b);color:white;border-color:transparent;box-shadow:0 4px 12px #14273814}
+#autoHoldings[data-state=active] #holdingTitle span{background:#ffd381;color:#192530}
+#autoHoldings[data-state=active] #holdingCount{background:#ffcf7124;color:#ffda90}
+.holdingRow span{font-size:12px;color:#5e6e7e}
 .holdingRow{display:grid;grid-template-columns:minmax(175px,1.8fr) repeat(4,minmax(0,1fr)) minmax(95px,1.15fr);align-items:center;gap:8px;padding:11px 0 2px;line-height:1.55;text-align:right;border-top:1px solid #e0e8ee;margin-top:8px}
 .holdingRow strong,.holdingRow b{color:var(--ink);font-size:13px}
 .holdingRow b{display:block;overflow-wrap:anywhere}
@@ -638,7 +647,46 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  .holdingIdentity span{font-size:11px}
  .holdingRow .holdingPnl{grid-area:1/3}
  .holdingRow .holdingPrice:nth-child(odd){grid-column:2/4;text-align:right}
- #holdingTime{order:1;width:100%;font-size:11px}
+}
+#autoPosition .holdingRow{grid-template-columns:minmax(196px,1.75fr) repeat(4,1fr) 1.35fr;gap:12px;margin-top:11px;padding:13px 0 3px;border-color:var(--border);align-items:start;text-align:left}
+#autoPosition .holdingRow span{color:var(--sub);font-size:13px}
+#autoPosition .holdingIdentity{align-self:center}
+#autoPosition .holdingIdentity strong{font-size:16px}
+#autoPosition .holdingSide{font-size:18px;padding:1px 9px;color:var(--red);background:#ff88761c}
+#autoPosition .holdingSide.short{color:var(--green);background:#44d6aa1c}
+#autoPosition .holdingGuard{background:#ffcf7124;color:#ffda90}
+#autoPosition .holdingPrice b{font-size:clamp(18px,1.65vw,24px);line-height:1.4}
+#autoPosition .holdingRow .holdingInitial{font-size:11px}
+#autoPosition .holdingPnl{text-align:right;border-left:1px solid var(--border)}
+#autoPosition .holdingPnl b{font-size:clamp(26px,2.4vw,36px);line-height:1.15}
+@container (max-width:920px){
+ #autoPosition .holdingRow{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 6px}
+ #autoPosition .holdingIdentity{grid-column:1/4}
+ #autoPosition .holdingPnl{grid-area:1/4;border:0}
+}
+@container (max-width:620px){
+ .holdingBar{gap:5px 9px}
+ #holdingTime{order:1;flex:1 0 60%;margin:0;font-size:11px}
+ #autoHoldings #autoRefresh{order:2;padding:4px 10px}
+ #holdingCount{margin-left:auto;font-size:12px;padding:3px 7px}
+ #holdingTitle{gap:6px;font-size:15px}
+ #holdingTitle span{width:24px;height:24px;font-size:16px}
+ .holdingSource{font-size:12px}
+ #autoPosition .holdingRow{margin-top:7px;padding-top:10px;grid-template-columns:3fr 2fr;gap:9px}
+ #autoPosition .holdingIdentity{grid-column:1/2}
+ #autoPosition .holdingRow span{font-size:12px}
+ #autoPosition .holdingIdentity span{font-size:11px}
+ #autoPosition .holdingPnl{grid-area:1/2}
+ #autoPosition .holdingPrice:nth-child(odd){grid-column:2;text-align:right}
+ #autoPosition .holdingPrice b{font-size:19px}
+}
+@container (max-width:310px){
+ .holdingBar{display:grid;grid-template-columns:auto 1fr auto}
+ #holdingTime{grid-area:2/2/3/4;text-align:right}
+ #autoHoldings #autoRefresh{grid-area:1/3}
+ #autoPosition .holdingIdentity{gap:4px}
+ #autoPosition .holdingSide{font-size:16px;padding:2px 6px}
+ #autoPosition .holdingPnl b{font-size:22px}
 }
 #autoPanel .autoCheck{margin-top:15px;color:var(--ink)}
 #autoPolicy{color:#41607b;background:#eff4f8}

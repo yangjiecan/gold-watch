@@ -716,7 +716,7 @@ function requestMinuteChart(){
  })();
 }
 function referenceLayout(){
- $('autoCloud').hidden=mode!=='public'||tab!=='live';
+ $('autoHoldings').hidden=$('autoCloud').hidden=mode!=='public'||tab!=='live';
  const ref=mode==='archive';
  $('referenceCard').hidden=!ref;
  $('signalCard').hidden=ref;
@@ -2821,7 +2821,9 @@ const autoCloud=(()=>{
     $('entryDismiss').onclick=()=>{dismiss();stopVoice()};
     $('entryLocate').onclick=()=>{
        const box=$('autoHoldings');
-       dismiss();box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'});
+       dismiss();
+       if($('chartCard').classList.contains('chartExpanded'))$('chartFull').click();
+       requestAnimationFrame(()=>{box.focus({preventScroll:true});box.scrollIntoView({block:'start'})});
     };
     $('noticeOpen').onclick=()=>{
        dismiss();$('noticeHistory').open=true;history();
@@ -2858,12 +2860,12 @@ const autoCloud=(()=>{
     const {period,p,label}=holding;
     const row=document.createElement('article'),head=document.createElement('div');
     row.className='holdingRow';head.className='holdingIdentity';
-    const long=p.side===1;
-    line(head,'strong',periodText(period)+(label?' · '+label:''));
+    const long=p.side===1,featured=list===$('autoPosition');
+    if(!featured)line(head,'strong',periodText(period)+(label?' · '+label:''));
     line(head,'b',long?'↗ 做多':'↘ 做空','holdingSide'+(long?'':' short'));
     line(head,'strong','0.01 手');
     if(p.protected)line(head,'b','浮盈保护中','holdingGuard');
-    line(head,'span',quoteTime(p.start)+' 开仓');
+    line(head,'span',(featured?'北京 ':'')+quoteTime(p.start)+' 开仓');
     row.append(head);
     const {mark,floating}=holdingQuote(p,quoteOK);
     for(const [title,value] of [['开仓价',p.entry],[long?'现价 · 卖出':'现价 · 买入',mark],['止盈价',p.take],['止损价',p.stop]]){
@@ -2874,7 +2876,7 @@ const autoCloud=(()=>{
        row.append(cell);
     }
     const pnl=document.createElement('div');pnl.className='holdingPnl';
-    line(pnl,'span','浮盈亏 / 美元');
+    line(pnl,'span',featured?'浮动盈亏 · 美元':'浮盈亏 / 美元');
     line(pnl,'b',Number.isFinite(floating)?signed(floating):'待报价',tone(floating));
     row.append(pnl);list.append(row);
  }
@@ -3125,7 +3127,7 @@ const autoCloud=(()=>{
     text('groupActivity',(stale?'上次记录 · ':'')+'累计开仓 '+entered+' 笔 · 持仓 '+held+' 笔');
  }
  function showHoldings(missing,lag,quoteOK){
-    const list=$('autoPosition'),extra=$('holdingChecks'),rows=$('holdingCheckList');
+    const card=$('autoHoldings'),list=$('autoPosition'),extra=$('holdingChecks'),rows=$('holdingCheckList');
     const key=[updated,missing,lag,quoteOK,error,missing&&loading].join('|');
     if(holdingKey===key)return;
     holdingKey=key;
@@ -3134,21 +3136,24 @@ const autoCloud=(()=>{
     if(error||missing){
        $('autoGroups').hidden=true;
        $('composite').hidden=true;
-       text('holdingCount','');text('holdingTime','');
-       text('autoPosition',error?'暂时无法确认持仓，请刷新重试。':loading?'正在读取云端持仓…':'等待云端首次采样。');
+       card.dataset.state=error?'wait':'loading';
+       text('holdingCount',error?'待核对':loading?'连接中':'等待采样');
+       text('holdingTime',error?'云端连接失败，请刷新重试':'');
        return;
     }
     const active=hasPositions();
     const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
     showComposite(stale,quoteOK);
     showGroups(stale,quoteOK);
-    text('holdingTime','北京 '+quoteTime(active&&quoteOK?data.quoteTime:data.heartbeat)+(active&&quoteOK?' 报价':' 更新'));
+    const quoted=active&&quoteOK;
+    text('holdingTime',(quoted?'报价':'更新')+' · 北京 '+quoteTime(quoted?data.quoteTime:data.heartbeat));
     if(stale||!activeD()){
-       text('holdingCount','1 分钟 D · 待核对');
-       text('autoPosition','等待云端更新，暂时无法确认 1 分钟 D 持仓。');
+       card.dataset.state='wait';
+       text('holdingCount','待核对');
+       text('autoPosition',active&&!quoteOK?'等待最新报价，暂时无法确认持仓。':'等待云端更新，暂时无法确认持仓。');
     }else{
-       text('holdingCount','1 分钟 D · '+holdings.length+' 笔');
-       if(!holdings.length)text('autoPosition','1 分钟 D 当前无持仓。');
+       card.dataset.state=active?'active':'flat';
+       text('holdingCount',active?'持仓中 · '+holdings.length+' 笔':'当前无持仓');
        for(const h of holdings)holdingRow(list,h,quoteOK);
     }
     if(!extra.hidden){

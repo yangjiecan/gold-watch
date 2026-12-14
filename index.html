@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=e32e75d9c4">
+<link rel="stylesheet" href="style.css?v=bb129a374d">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -30,6 +30,20 @@
   <div class="playrow"><b>历史回放</b><select id="day" aria-label="选择交易日"></select><span id="replayclock"></span>
   <div class="grow"></div><button id="play" class="primary">播放</button><button class="outline" id="step">下一步</button><button class="outline" id="jump">下条预警</button><button class="simple" id="return">回到看板</button></div>
   <input type="range" id="scrub" aria-label="回放时间" step="60">
+</section>
+<section id="autoHoldings" hidden tabindex="-1" aria-labelledby="holdingTitle">
+ <div class="holdingBar">
+  <h2 id="holdingTitle"><span>D</span> 策略持仓</h2>
+  <span class="holdingSource">1 分钟 · 云端模拟</span>
+  <span id="holdingCount" role="status">连接中</span>
+  <span id="holdingTime"></span>
+  <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
+ </div>
+ <div id="autoPosition"></div>
+ <details id="holdingChecks" hidden>
+  <summary id="holdingCheckTitle">验证策略持仓</summary>
+  <div id="holdingCheckList"></div>
+ </details>
 </section>
 <div id="board" class="dashboard">
 <section class="card chartCard" id="chartCard" aria-label="黄金 K 线图表">
@@ -203,18 +217,6 @@
     <button type="button" id="entryDismiss">知道了</button>
    </div>
   </aside>
-  <section id="autoHoldings" aria-labelledby="holdingTitle">
-   <div class="autoBar">
-    <h3 id="holdingTitle">持仓订单 <span id="holdingCount" role="status"></span></h3>
-    <span id="holdingTime"></span>
-    <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
-   </div>
-   <div id="autoPosition">正在读取云端持仓…</div>
-   <details id="holdingChecks" hidden>
-    <summary id="holdingCheckTitle">验证策略持仓</summary>
-    <div id="holdingCheckList"></div>
-   </details>
-  </section>
   <details id="challenge" hidden>
    <summary><strong>策略同期对照</strong><span id="challengeSummary"></span></summary>
    <div id="challengeTabs" role="group" aria-label="选择对照策略"></div>
@@ -569,5 +571,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=97e4e86481"></script>
+<script src="app.js?v=5ea109de55"></script>
 </body></html>
