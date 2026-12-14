@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=bce2672ecc">
+<link rel="stylesheet" href="style.css?v=777c411d98">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -203,6 +203,29 @@
     <div id="holdingCheckList"></div>
    </details>
   </section>
+  <details id="challenge" hidden>
+   <summary><strong>策略同期对照</strong><span id="challengeSummary"></span></summary>
+   <div id="challengeTabs" role="group" aria-label="选择对照策略"></div>
+   <div id="challengeBody">
+    <p id="challengeRule"></p>
+    <table aria-label="同一时段现版与候选的模拟结果">
+     <thead><tr><th scope="col">指标</th><th scope="col">现版基准</th><th scope="col">候选方案</th></tr></thead>
+     <tbody id="challengeMetrics"></tbody>
+    </table>
+    <p id="challengeHint"></p>
+    <details>
+     <summary>最近平仓 · 两版各最多 5 笔</summary>
+     <div id="challengeLedger"></div>
+    </details>
+    <details id="challengePast">
+     <summary>上线前回测 · Exness 2026 年</summary>
+     <div id="challengePastRows"></div>
+     <p id="challengeFinding"></p>
+     <p>1 月 1 日至 12 月 10 日（UTC），按 XAUUSDm 卖价 K 线核验，两版都用当时买卖报价模拟成交。净额和已平仓最大回撤单位为美元。历史行情已用于研究，不计入上方云端成绩。</p>
+    </details>
+    <p id="challengeSince"></p>
+   </div>
+  </details>
   <section id="composite" hidden aria-labelledby="compositeTitle">
    <div class="autoBar">
     <h3 id="compositeTitle"><i>F</i>综合筛选</h3>
@@ -540,5 +563,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=e7dee49885"></script>
+<script src="app.js?v=c2a9217c63"></script>
 </body></html>

@@ -631,6 +631,35 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoCompare>div:first-child{color:var(--sub);margin-top:6px}
 #autoCloud summary{cursor:pointer;color:#79551c;font-weight:600}
 #autoCloud details{font-size:12px;margin-top:12px}
+#challenge{container-type:inline-size;border:1px solid #d9e2e9;border-radius:10px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#challenge>summary{padding:11px 14px;background:#f5f8fa;border-radius:9px}
+#challenge>summary strong{color:var(--ink);font-size:14px;margin-right:12px}
+#challengeSummary{color:#526b81;font-weight:500}
+#challengeTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:12px 12px 0}
+#challengeTabs button{position:relative;gap:5px;padding:7px 2px;border-radius:6px;background:#f2f5f7;color:#43586b;font-size:12px}
+#challengeTabs button[aria-pressed=true]{color:white;background:#28475f}
+#challengeTabs button[data-held=true]::after{content:'';width:6px;height:6px;background:#d09934;border-radius:50%;position:absolute;top:4px;right:4px}
+#challengeBody{padding:0 13px 12px}
+#challengeBody table{width:100%;table-layout:fixed;margin-top:10px;border-collapse:collapse}
+#challengeMetrics tr{cursor:default;background:transparent}
+#challengeBody :is(th,td){color:var(--ink);font-size:12px;padding:6px 9px;border-bottom:1px solid #e6ebef;background:transparent;text-align:right;vertical-align:top;white-space:normal}
+#challengeBody thead th{background:#f1f5f8}
+#challengeBody th:first-child{width:25%;font-weight:500;text-align:left;color:var(--sub)}
+#challengeBody tr>:last-child{background:#eff7f5}
+#challengeBody thead tr>:last-child{color:#186955;background:#e2f2ee}
+#challengeBody td span{font-weight:600}
+#challengeBody td small{display:block;font-size:12px;color:#54697a;margin-top:2px}
+#challengeLedger{max-height:290px;overflow:auto}
+#challengeLedger small{width:100%;font-size:12px}
+#challengeSince,#challengeHint{color:var(--sub)}
+@container(max-width:500px){
+ #challengeSummary{display:block;margin-top:3px}
+ #challengeTabs{padding:9px 8px 0;gap:3px}
+ #challengeTabs button{flex-direction:column;gap:0;font-size:11px}
+ #challengeBody{padding:0 8px 10px}
+ #challengeBody :is(th,td){padding:6px 3px;font-size:11.5px}
+ #challengeBody td small{font-size:11px}
+}
 #autoLedger>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;padding:8px 0;border-bottom:1px solid var(--border)}
 #autoLedger small{width:100%}
 #autoOlder{margin:9px 9px 0 0;font-size:12px;color:#375775;font-weight:600;padding:6px 10px;border-radius:6px;background:#eef3f8}

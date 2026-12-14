@@ -2734,6 +2734,114 @@ const autoCloud=(()=>{
     line(pnl,'b',Number.isFinite(floating)?signed(floating):'待报价',tone(floating));
     row.append(pnl);list.append(row);
  }
+ // 同期对照单独显示。两版都来自本轮空仓起跑的账本，不接入持仓图层或提醒。
+ const challenge=$('challenge'),challengeTabs=$('challengeTabs');
+ const comparisons=[[60,'B'],[300,'B'],[300,'D'],[300,'E'],[300,'F']];
+ // challenge-replay.mjs 2026 的固定复核。每组依次为已平仓、盈利笔数、净额、已平仓回撤。
+ const challengePast={
+    '60B':[[1421,692,-1224.711,1249.283],[199,77,-434.600,441.665],
+       '等待一分钟减少了开仓次数，但平均每笔亏损扩大，暂不替代现版。'],
+    '300B':[[674,364,-8.702,154.284],[445,243,-3.990,135.037],
+       '半小时同向核对略微减少亏损。额外延迟 4 秒后优势消失。'],
+    '300D':[[2257,1238,-1321.979,1376.609],[2321,1279,-1331.758,1406.522],
+       '放宽后额外通过并平仓 68 笔，42 笔盈利，合计仍亏 36.855 美元。'],
+    '300E':[[118,47,-131.967,175.557],[154,64,-133.039,194.466],
+       '放宽后额外通过并平仓 36 笔，17 笔盈利，合计亏 1.072 美元。'],
+    '300F':[[14,8,23.823,22.612],[21,11,5.971,35.184],
+       '放宽后额外通过并平仓 7 笔，3 笔盈利，合计亏 17.852 美元。样本较少。']
+ };
+ let pairIndex=0,comparisonStamp='';
+ const pairButtons=comparisons.map(([period,id],i)=>{
+    const btn=line(challengeTabs,'button','');
+    btn.type='button';btn.setAttribute('aria-controls','challengeBody');
+    line(btn,'b',id);line(btn,'span',periodText(period));
+    btn.onclick=()=>{pairIndex=i;paint()};
+    return btn;
+ });
+ challenge.ontoggle=()=>{if(challenge.open)paint()};
+ function showChallenge(missing,lag,quoteOK){
+    const c=data?.challenge;
+    const ready=s=>s&&[s.n,s.wins,s.filtered,s.busy,s.interrupted].every(n=>Number.isSafeInteger(n)&&n>=0)&&
+       s.wins<=s.n&&[s.net,s.drawdown].every(Number.isFinite)&&(!s.n||Number.isFinite(s.mean))&&positionOK(s.position)&&
+       (!s.lastFilter||Number.isFinite(s.lastFilter.at)&&typeof s.lastFilter.reason==='string')&&
+       (!s.recent||[s.recent.through,s.recent.wins,s.recent.net].every(Number.isFinite))&&
+       Array.isArray(s.details)&&s.details.every(d=>d&&[1,-1].includes(d.side)&&[d.start,d.finished,d.net,d.entry,d.exit].every(Number.isFinite));
+    const pairs=Array.isArray(c?.groups)?comparisons.map(([period,id])=>c.groups.find(g=>g?.period===period&&g.id===id)):[];
+    challenge.hidden=missing||error||!Number.isFinite(c?.startedAt)||!pairs.length||
+       !pairs.every(g=>typeof g?.rule==='string'&&ready(g.baseline)&&ready(g.trial));
+    if(challenge.hidden)return;
+    const stale=lag||!['open','closed'].includes(data.market)||data.market==='open'&&!quoteOK;
+    const held=pairs.filter(g=>g.trial.position).length;
+    const closed=pairs.reduce((n,g)=>n+g.trial.n,0);
+    text('challengeSummary',(stale?'上次记录 · ':'')+pairs.length+' 组 · 候选持仓 '+held+' 笔 · 已平仓 '+closed+' 笔');
+    if(!challenge.open)return;
+    pairButtons.forEach((btn,i)=>{
+       btn.setAttribute('aria-pressed',String(i===pairIndex));
+       btn.dataset.held=String(!!pairs[i].trial.position);
+       btn.title=pairs[i].trial.position?'候选有持仓':'候选空仓';
+       btn.setAttribute('aria-label',periodText(pairs[i].period)+' '+pairs[i].id+'，'+btn.title);
+    });
+    const pair=pairs[pairIndex],stamp=JSON.stringify([c.startedAt,pair,stale,quoteOK]);
+    if(comparisonStamp===stamp)return;
+    comparisonStamp=stamp;
+    const versions=[pair.baseline,pair.trial],names=['基准','候选'];
+    const title=pair.id==='F'?'5 分钟（1 分钟确认）F 综合筛选':periodText(pair.period)+' '+pair.id+' '+liveNames[pair.id];
+    text('challengeRule',title+' · '+pair.rule);
+    const past=challengePast[pair.period+pair.id],historyBox=$('challengePastRows');
+    historyBox.replaceChildren();
+    for(const [i,label] of names.entries()){
+       const [n,wins,net,drawdown]=past[i];
+       const row=line(historyBox,'div','','studyLine');
+       line(row,'b',label+' · '+wins+' / '+n+' 笔盈利');
+       line(row,'b','胜率 '+rate(wins,n));
+       line(row,'small','每笔 '+signed(net/n)+' · 净额 '+signed(net)+' · 回撤 '+fmt(drawdown));
+    }
+    text('challengeFinding',past[2]);
+    const table=$('challengeMetrics');
+    table.replaceChildren();
+    const metric=(title,format,highlight=false)=>{
+       const tr=line(table,'tr','');
+       line(tr,'th',title).scope='row';
+       for(const s of versions){
+          const cell=line(tr,'td','');
+          for(const [i,value] of format(s).entries())line(cell,i?'small':'span',value,highlight&&s.n?tone(s.net):'');
+       }
+    };
+    metric('已平仓',s=>[s.n+' 笔'+(s.n?' · '+s.wins+' 胜':'')]);
+    metric('胜率',s=>[rate(s.wins,s.n)]);
+    metric('每笔净额',s=>[s.n?signed(s.mean):'—'],true);
+    metric('累计净额',s=>[s.n?signed(s.net):'—'],true);
+    metric('最大回撤',s=>[s.n?fmt(s.drawdown):'—']);
+    metric('分组复盘',s=>['下一组 '+s.n%5+'/5',...(s.recent?['第 '+(s.recent.through-4)+'–'+s.recent.through+' 笔',
+       s.recent.wins+' 胜 · '+signed(s.recent.net)]:[])]);
+    metric(stale?'上次持仓':'持仓',({position:p})=>p?[(p.side===1?'做多':'做空')+' · '+quoteTime(p.start).slice(-8),
+       '开仓 '+fmt(p.entry),quoteOK&&Number.isFinite(p.floating)?'浮盈亏 '+signed(p.floating):'待报价',
+       '止盈 '+fmt(p.take),'止损 '+fmt(p.stop)]:['空仓']);
+    metric('跳过信号',s=>['过滤 '+s.filtered+' · 占仓 '+s.busy,...(s.lastFilter?[
+       quoteTime(s.lastFilter.at),s.lastFilter.reason]:[])]);
+    metric('报价中断',s=>[s.interrupted+' 笔']);
+    const effects=pair.effects;
+    if(effects){
+       const {paired,blocked,added}=effects;
+       if(paired?.n>0)metric('同一信号',s=>[paired.n+' 笔','净额 '+signed(s===pair.baseline?paired.baseline:paired.trial)]);
+       const result=x=>[x.n+' 笔 · '+x.wins+' 胜','净额 '+signed(x.net)];
+       if(blocked?.n>0)metric('候选筛掉',s=>s===pair.baseline?result(blocked):['未入场']);
+       if(added?.n>0)metric('候选新增',s=>s===pair.trial?result(added):['未入场']);
+    }
+    text('challengeHint',(versions.some(s=>s.n<5)?'样本不足，等待两版各自满 5 笔。':'每 5 笔做一次阶段复盘。')+
+       '按原信号时间配对，筛掉与新增只统计一边过滤、另一边已平仓的信号。占仓和中断不计入配对。');
+    const ledger=$('challengeLedger');
+    ledger.replaceChildren();
+    const trades=versions.flatMap((s,i)=>s.details.slice(0,5).map(d=>({...d,version:names[i]})));
+    if(!trades.length)line(ledger,'p','暂无完整平仓记录。');
+    for(const x of trades.sort((a,b)=>b.finished-a.finished)){
+       const row=line(ledger,'article','','studyLine');
+       line(row,'b',x.version+' · '+(x.side===1?'做多':'做空')+' · '+x.reason);
+       line(row,'b',signed(x.net),tone(x.net));
+       line(row,'small',quoteTime(x.start)+' 开仓 '+fmt(x.entry)+' → '+quoteTime(x.finished)+' 平仓 '+fmt(x.exit));
+    }
+    text('challengeSince','北京 '+quoteTime(c.startedAt)+' 起，两版从空仓独立模拟。金点表示候选有持仓。1 分钟 D 保持原样，候选不发提醒。每笔 0.01 手，金额为美元，已计点差，未计佣金、隔夜费和额外滑点。');
+ }
  // 同类历史由模型分组；云端新成交另计，不能把历史占比当成下一笔的概率。
  function showComposite(stale,quoteOK){
     const f=composite,card=$('composite');
@@ -3359,6 +3467,7 @@ const autoCloud=(()=>{
     if(quoteOK&&composite?.position)positions.push({period:300,p:composite.position,label:'F 综合筛选'});
     positionLayer.setCloud(positions.filter(({p})=>p.start<=data.quoteTime));
     showHoldings(missing,lag,quoteOK);
+    showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
     $('autoFigures').hidden=!b||missing||error;
     if(error||missing){
