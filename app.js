@@ -1744,6 +1744,7 @@ const paper=(()=>{
  function checkOrder(o){
     if(o.mode!=='live'||![60,300,1800,3600].includes(o.period)||![1,-1].includes(o.side)||
        !Number.isSafeInteger(o.placed)||o.placed<=0||o.placed>=1e11||
+       (o.after!=null&&(!Number.isFinite(o.after)||o.after<o.placed||o.after>o.placed+10))||
        !Number.isFinite(o.lots)||o.lots<.01||o.lots>1||Math.abs(o.lots*100-Math.round(o.lots*100))>1e-9||
        ![o.target,o.reference].every(x=>Number.isFinite(x)&&x>0)||price(o.target)!==o.target||
        ![o.stop,o.take].every(x=>x===null||Number.isFinite(x)&&x>0))throw Error('请检查模拟挂单的方向、手数和价格。');
@@ -1754,15 +1755,32 @@ const paper=(()=>{
  const entryQuote=(side,q)=>side===1?q.ask:q.bid;
  const orderRule=o=>(o.side===1?'买入价':'卖出价')+(o.target>o.reference?' ≥ ':' ≤ ')+fmt(o.target);
  function makeOrder(q,now,target){
-    const o={...ticket('live'),target,placed:now,reference:entryQuote(chosen,q)};
+    const o={...ticket('live'),target,placed:now,after:Math.max(now,view.time),reference:entryQuote(chosen,q)};
     checkOrder(o);
     if(o.stop!==null&&price(o.side*(target-o.stop))<=price(q.ask-q.bid))throw Error('止损与下单价的距离需大于当前点差。');
     return o;
  }
+ // 行情时间偶尔领先设备数秒。按原时间保留短队列，到时再交给原有报价校验。
+ const quotes=[];
+ function liveQuote(now){
+    const {time,status,source,symbol,price,bid,ask}=view;
+    const tail=quotes.at(-1);
+    if(status!=='open'||view.waitingForBar||view.replay||view.archive||view.mode==='replay'||
+       source!=='Biquote · ScoreCM'||symbol!=='XAUUSD'||![time,bid,ask,price].every(Number.isFinite)||
+       time>now+10||time<now-10||bid<=0||price<bid||price>ask||time<tail?.time){
+       quotes.length=0;return;
+    }
+    if(time!==tail?.time)quotes.push({time,status,source,symbol,price,bid,ask,seen:now});
+    else Object.assign(tail,{price,bid,ask});
+    while(quotes.length>1&&(quotes[1].time<=now||quotes.length>12))quotes.shift();
+    const first=quotes[0];
+    if(now-first.seen<=10&&engine.valid('live',first,now))return first;
+ }
  function source(kind,p){
     const now=kind==='live'?Math.floor(Date.now()/1000):view?.now;
+    if(!view||!online||kind!=='live')quotes.length=0;
     if(!view||!online)return {now};
-    if(kind==='live')return {q:view,now};
+    if(kind==='live')return {q:liveQuote(now),now};
     if(!replayMinuteFile||view.status!=='replay')return {now};
     const row=replayMinuteFile[replayMinuteIndex(now)-1];
     if(!row)return {now};
@@ -1789,7 +1807,7 @@ const paper=(()=>{
     const o=book.data.order;
     if(o){
        // 挂单只看确认后新收到的实时双边报价，不用历史高低价推断触发。
-       if(kind!=='live'||!engine.valid(kind,q,now)||q.time<=o.placed)return;
+       if(kind!=='live'||!engine.valid(kind,q,now)||q.time<=(o.after??o.placed))return;
        const value=entryQuote(o.side,q);
        if(o.target>o.reference?value<o.target:value>o.target)return;
        let filled;
@@ -2090,6 +2108,10 @@ const paper=(()=>{
     }else sourceNote=good?'ScoreCM · 北京 '+dateTime(q.time)+' · 点差 '+fmt(q.ask-q.bid)+' 美元/盎司。':
        view?.status==='closed'?'休市，实时模拟暂停。可去历史回放练习。':
        p||o?'等待最新有效报价，已暂停模拟成交。':'暂时没有有效报价。可以先填下单价，报价恢复后再确认。';
+    if(!replay&&!book.invalid&&quotes.length&&view.time>now){
+       sourceNote=good?sourceNote+' 模拟报价比图表晚 '+(view.time-q.time)+' 秒，以本面板为准。':
+          '行情时间领先本机，等待报价生效。'+(p||o?'模拟成交暂停。':'可先填写下单价。');
+    }
     if(p?.gap)sourceNote+=' 报价有缺口，期间是否触价无法核对。';
     if(!book.local)sourceNote+=' 浏览器存储不可用，关闭后记录将丢失。';
     if(!replay&&read('replay').data.position)sourceNote+=' 回放另有模拟持仓。';
