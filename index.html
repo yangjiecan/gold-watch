@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=3084ef5aa4">
+<link rel="stylesheet" href="style.css?v=e32e75d9c4">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -179,36 +179,18 @@
   <div class="autoBar">
    <h2 id="autoTitle"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18a4.5 4.5 0 0 1-1-8.9A7 7 0 0 1 18 8a5 5 0 0 1 0 10H6Z"/><path d="m8 14 3-3 2 2 3-3"/></svg>云端自动模拟</h2>
    <span id="autoStatus">正在连接</span>
-   <div id="strategyView" class="autoTabs" role="group" aria-label="云端策略显示范围">
-    <button type="button" data-view="D" aria-pressed="true">仅看 D</button>
-    <button type="button" data-view="all" aria-pressed="false">全部策略</button>
-   </div>
    <button type="button" aria-controls="autoPanel" aria-expanded="false" id="autoToggle">查看云端复盘</button>
   </div>
   <div class="autoBar" id="entryControls">
    <strong>开平仓提醒</strong>
-   <span id="dReminder">仅现版 D · 1 分钟和 5 分钟</span>
-   <select id="entryScope" aria-label="云端模拟开平仓提醒范围" hidden>
-    <option value="all">全部策略（含对照）</option>
-    <option value="current">主策略和现版 A–F</option>
-    <option value="main">仅主策略</option>
-    <option value="compare">仅原版、基准和候选</option>
-    <optgroup label="指定策略 · 含各版本">
-     <option value="A">A 直接突破</option>
-     <option value="B">B 趋势跟随</option>
-     <option value="C">C 回踩确认</option>
-     <option value="D">D 动态退出</option>
-     <option value="E">E 假突破反转</option>
-     <option value="F">F 综合筛选</option>
-    </optgroup>
-   </select>
+   <span id="dReminder">仅现版 D · 1 分钟</span>
    <button type="button" id="entryVoice" aria-pressed="true"><span data-i="sound"></span><span id="entryVoiceText">语音已开</span></button>
    <button type="button" id="entryTest" class="link">试听</button>
   </div>
   <p id="entryNote" role="status">模拟开仓和平仓默认弹窗并播报。首次使用请点「试听」确认声音。</p>
   <details id="noticeHistory">
    <summary>成交提醒记录 <span id="noticeCount"></span></summary>
-   <p>按上方范围显示，北京时间。相同成交合并列出来源，补报只供复盘。云端保留最近 7 天内最多 1000 条事件。</p>
+   <p>仅显示现版 1 分钟 D 的开平仓，北京时间。补报只供复盘。云端保留最近 7 天内最多 1000 条事件。</p>
    <div id="noticeList"></div>
    <button type="button" id="noticeMore" class="link" hidden>查看更多记录</button>
   </details>
@@ -297,21 +279,15 @@
   </section>
   <section id="autoGroups" hidden aria-labelledby="groupTitle">
    <div class="autoBar">
-    <h3 id="groupTitle">各策略自动模拟</h3>
+    <h3 id="groupTitle">1 分钟 D · 动态退出</h3>
     <span id="groupActivity"></span>
    </div>
-   <p id="groupHint">各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。</p>
+   <p id="groupHint">点击下方状态查看成交和跳过的信号。其他策略继续后台模拟，不发提醒。</p>
    <div id="groupGrid">
-    <div class="groupLine groupHead"><span>策略</span><span>1 分钟</span><span>5 分钟</span></div>
+    <div class="groupLine groupHead"><span>策略</span><span>1 分钟</span></div>
    </div>
   </section>
   <div id="autoPanel" hidden>
-   <div class="autoBar">
-    <div class="autoTabs" role="group" aria-label="云端模拟周期">
-     <button type="button" data-auto-period="300" aria-pressed="false">5 分钟策略</button>
-     <button type="button" data-auto-period="60" aria-pressed="true">1 分钟观察</button>
-    </div>
-   </div>
    <p id="autoStamp" role="status"></p>
    <div id="autoFigures" hidden>
     <div class="autoNumbers">
@@ -593,5 +569,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=684cccd4da"></script>
+<script src="app.js?v=97e4e86481"></script>
 </body></html>

@@ -30,10 +30,8 @@ try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}cat
 cfg.feed='public';
 function save(){localStorage.setItem('gold-prefs',JSON.stringify(cfg))}
 let tab='live',mode=cfg.feed,view=null,at=1796738040,count=72,pageIndex=0,playing=false;
-// 临时视图与原先的提醒偏好分开保存，切回全部时继续使用原来的范围。
-const viewKey='gold-cloud-strategy-view';
-let onlyD=true;
-try{onlyD=localStorage.getItem(viewKey)!=='all'}catch{}
+// 仅展示现版一分钟 D。旧的浏览器偏好不能放宽范围，行情图周期仍独立切换。
+const onlyD=true;
 let audioCtx,toastTimer,timer,seq=0,pending=false,received=0,online=true;
 let practicePlayback=false;
 const opened=Date.now()/1000;
@@ -2462,8 +2460,8 @@ const paper=(()=>{
 const autoCloud=(()=>{
  const endpoint='https://gold-paper-forward.gold-watch-3e72c8b84.workers.dev/summary';
  const name={full:'常规退出',guard:'浮盈保护',first:'保护与逆向先到'};
- const tabs=[...document.querySelectorAll('[data-auto-period]')];
- let data=null,selected=60,loading=false,error=false,updated=0,lastRender='',page=null;
+ const selected=60;
+ let data=null,loading=false,error=false,updated=0,lastRender='',page=null;
  const text=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s};
  function line(parent,tag,value,css=''){
     const node=document.createElement(tag);node.textContent=value;node.className=css;parent.append(node);
@@ -2482,7 +2480,7 @@ const autoCloud=(()=>{
  const ids=Object.keys(labels);
  const liveNames={A:'直接突破',B:'趋势跟随',C:'回踩确认',D:'动态退出',E:'假突破反转'};
  const labTabs=[...document.querySelectorAll('[data-lab]')];
- // 复盘页可切换版本，持仓卡只跟随当前运行版，提醒范围单独设置。
+ // 同一组实时报价和历史明细使用相同的策略版本。
  let chosenLab=0;
  const labBase=(period=selected)=>data?.books?.[period]?.comparison;
  const liveLab=c=>onlyD?c?.optimized:c?.optimized??c?.independent;
@@ -2494,44 +2492,18 @@ const autoCloud=(()=>{
  for(const btn of labTabs)btn.onclick=()=>{
     chosenLab=Number(btn.dataset.lab);clearVariant();comparisonKey='';lastRender='';paint();
  };
- // 持仓列表与图表共用同一组可见订单。只看 D 时不从主仓、旧版或对照仓补位。
- let holdings=[],checks=[],holdingKey='',composite=null;
- const hasPositions=()=>!!(holdings.length||checks.length||composite?.position);
+ // 不从主策略、其他周期、旧版或候选组补位。保留全部账本供原有接口校验。
+ const activeD=()=>liveLab(labBase())?.strategies.find(g=>g.id==='D');
+ let holdings=[],holdingKey='';
+ const checks=[],composite=null;
+ const hasPositions=()=>holdings.length>0;
  function readHoldings(){
-    holdings=[];checks=[];
-    // 综合组只有一份跨周期账本，不占用主仓或五组的统计名额。
-    const f=onlyD?null:data.composite;
-    composite=f&&positionOK(f.position)&&[f.startedAt,f.n,f.wins,f.net,f.drawdown,f.interrupted,f.skipped].every(Number.isFinite)&&
-       [f.batches,f.regimes,f.details].every(a=>Array.isArray(a)&&a.length<=30&&a.every(x=>Number.isFinite(x?.net)))?f:null;
-    for(const period of periods){
-       const {position,comparison}=data.books[period];
-       if(onlyD){
-          const p=liveLab(comparison)?.strategies.find(s=>s.id==='D')?.position;
-          if(p)holdings.push({period,p,id:'D',label:'D '+liveNames.D});
-          continue;
-       }
-       if(position)holdings.push({period,p:position});
-       const latest=liveLab(comparison);
-       for(const group of [comparison?.optimized,comparison?.independent,comparison,comparison?.trial]){
-          if(!Array.isArray(group?.strategies))continue;
-          for(const s of group.strategies){
-             if(!s?.position||!ids.includes(s.id))continue;
-             const current=group===latest,original=group===comparison.independent;
-             // 切换当次的行情时间可能略早于服务启用时间，优先采用云端标记。
-             if(!current&&comparison.optimized){
-                const paired=original?s.position.compareBaseline:undefined;
-                if(paired??(s.position.start>=comparison.optimized.startedAt))continue;
-             }
-             const prefix=current?'':original?'切换前 · ':(latest?'旧版 ':'')+(group===comparison?'':'候选 ');
-             checks.push({period,p:s.position,id:s.id,current,label:prefix+s.id+' '+(current||original?liveNames:labels)[s.id]});
-          }
-       }
-    }
-    for(const rows of [holdings,checks])rows.sort((a,b)=>b.p.start-a.p.start);
+    const p=activeD()?.position;
+    holdings=p?[{period:selected,p,id:'D',label:'D '+liveNames.D}]:[];
  }
  // 云端公开模拟成交。按成交序号补齐，按成交价、时刻和方向聚合，不接入 MT4 或手动账户。
  const entryAlerts=(()=>{
-    const banner=$('entryBanner'),scope=$('entryScope'),voice=$('entryVoice');
+    const banner=$('entryBanner'),voice=$('entryVoice');
     const canSpeak=!!window.speechSynthesis&&typeof window.SpeechSynthesisUtterance==='function';
     const prefix='gold-alerts-v2-',memory=new Map(),lock=prefix+'deliver';
     const read=key=>{
@@ -2549,13 +2521,8 @@ const autoCloud=(()=>{
     const key=e=>e.kind==='open'?fill(e):[fill(e),'close',e.finished,e.net].join('/');
     const labels={main:'主策略',optimized:'现版',independent:'原版',composite:'综合',baseline:'基准',trial:'候选'};
     const title=e=>periodText(e.period)+' '+labels[e.source]+(e.id==='main'?'':' '+e.id+' '+(liveNames[e.id]||'筛选'));
-    const current=e=>['main','optimized','composite'].includes(e.source);
-    function included(e){
-       if(onlyD)return e.source==='optimized'&&e.id==='D';
-       const v=scope.value;
-       return v==='all'||(v==='current'&&current(e))||(v==='main'&&e.source==='main')||
-          (v==='compare'&&!current(e))||v===e.id;
-    }
+    // 完整校验服务端序号后再过滤来源，防止其他策略与 D 同价时误播或吞掉 D。
+    const included=e=>e.source==='optimized'&&e.id==='D'&&e.period===selected;
     function validEvent(e){
        return !!e&&['open','close'].includes(e.kind)&&[1,-1].includes(e.side)&&
           [60,300].includes(e.period)&&Object.hasOwn(labels,e.source)&&
@@ -2577,8 +2544,6 @@ const autoCloud=(()=>{
           '开平仓弹窗已开，语音已关。离开时的成交可在返回后查看。');
     }
     function preferences(){
-       const value=read('scope');
-       scope.value=[...scope.options].some(o=>o.value===value)?value:'all';
        speaking=canSpeak&&read('voice')!=='0';
        controls();
     }
@@ -2652,7 +2617,7 @@ const autoCloud=(()=>{
        notice.replaceChildren();
        line(notice,'strong',heading(shown));
        banner.dataset.event=shown[0].events[0].kind;
-       $('entryLocate').hidden=!shown.some(r=>!r.late&&r.events.some(e=>current(e)&&e.kind==='open'));
+       $('entryLocate').hidden=!shown.some(r=>!r.late&&r.events.some(e=>e.kind==='open'));
        for(const r of shown.slice(0,6)){
           const e=r.events[0],article=line(notice,'article',''),close=e.kind==='close',group=r.events.length>1;
           article.dataset.late=String(!!r.late);
@@ -2750,10 +2715,10 @@ const autoCloud=(()=>{
     function ingest(box,events,now){
        const byKey=new Map(box.rows.map(r=>[r.key,r]));
        for(const e of events){
+          if(!included(e))continue;
           const at=eventTime(e),k=key(e);
           let row=byKey.get(k);
-          if(!row){
-             // 同一笔成交可能先到主策略、后到用户订阅的 B。合并全部来源后再筛范围。
+          if(!row||!row.events.some(included)){
              const pending=at>=box.firstVisit;
              row={key:k,at,events:[],pending,played:!pending,late:pending&&(document.hidden||now-at>20)};
              byKey.set(k,row);
@@ -2851,16 +2816,11 @@ const autoCloud=(()=>{
        if(speaking)speak('模拟成交语音提醒已开启。');else stopVoice();
     };
     $('entryTest').onclick=()=>speak('这是模拟开平仓提醒试听。没有新订单。',true);
-    function changeScope(){
-       dismiss();stopVoice();limit=25;history();controls();
-    }
-    scope.onchange=()=>{save('scope',scope.value);changeScope()};
     $('noticeHistory').ontoggle=history;
     $('noticeMore').onclick=()=>{limit+=25;history()};
     $('entryDismiss').onclick=()=>{dismiss();stopVoice()};
     $('entryLocate').onclick=()=>{
-       if(!onlyD&&shown.some(r=>r.events.some(e=>e.source==='optimized')))$('holdingChecks').open=true;
-       const box=shown[0]?.events[0].source==='composite'?$('composite'):$('autoHoldings');
+       const box=$('autoHoldings');
        dismiss();box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'});
     };
     $('noticeOpen').onclick=()=>{
@@ -2873,8 +2833,8 @@ const autoCloud=(()=>{
           inbox=loadBox();history();status();
           if(!document.hidden&&!$('autoCloud').hidden&&inbox.rows.some(r=>r.pending))commit().catch(()=>{failed=true;status()});
        }
-       if(ev.key===prefix+'scope'||ev.key===prefix+'voice'){
-          preferences();changeScope();
+       if(ev.key===prefix+'voice'){
+          preferences();if(!speaking)stopVoice();
        }
     });
     function resume(){
@@ -2884,7 +2844,7 @@ const autoCloud=(()=>{
     }
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
-    return {sample,expire,reset,changeScope,background:()=>speaking||cfg.desktop};
+    return {sample,expire,reset,background:()=>speaking||cfg.desktop};
  })();
  // 新版返回各自实时平仓侧报价。旧版缺失时只借用同一采样、同一方向的主仓报价。
  function holdingQuote(p,quoteOK){
@@ -3114,11 +3074,11 @@ const autoCloud=(()=>{
  }
  // 一个格子对应一个周期下的一套策略，点击只查看该组，不改变云端的运行状态。
  const groupCells=[];
- for(const id of ids){
+ for(const id of ['D']){
     const row=document.createElement('div');row.className='groupLine';
     const title=line(row,'strong','');
     line(title,'i',id);title.append(liveNames[id]);
-    for(const period of periods){
+    for(const period of [selected]){
        const btn=line(row,'button','');btn.type='button';
        btn.setAttribute('aria-controls','variantHistory');
        btn.setAttribute('aria-expanded','false');
@@ -3126,8 +3086,7 @@ const autoCloud=(()=>{
        groupCells.push({period,id,btn,status,result});
        btn.onclick=()=>{
           if(!liveLab(labBase(period))||error)return;
-          clearVariant();chosenLab=0;selected=period;comparisonKey='';lastRender='';
-          for(const t of tabs)t.setAttribute('aria-pressed',String(Number(t.dataset.autoPeriod)===period));
+          clearVariant();chosenLab=0;comparisonKey='';lastRender='';
           if($('autoPanel').hidden)$('autoToggle').click();
           else paint();
           selectStrategy(id);
@@ -3139,21 +3098,15 @@ const autoCloud=(()=>{
  }
  function showGroups(stale,quoteOK){
     const section=$('autoGroups');
-    section.hidden=error||!data?.heartbeat||!periods.some(t=>liveLab(labBase(t)));
+    section.hidden=error||!data?.heartbeat||!activeD();
     if(section.hidden)return;
-    const tuned=periods.every(t=>labBase(t)?.optimized);
-    text('groupTitle',onlyD?'D 策略 · 动态退出':tuned?'各策略自动模拟 · 优化验证':'各策略自动模拟');
-    text('groupHint',onlyD?'点周期查看 D 的成交和跳过原因。其他策略继续模拟，不显示也不提醒。':tuned?'每组独立模拟 0.01 手。点状态查看订单与跳过原因。同一成交合并提醒。':
-       '各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。');
-    let entered=0,held=0,ready=0;
+    let entered=0,held=0;
     for(const {period,id,btn,status,result} of groupCells){
-       btn.parentElement.hidden=onlyD&&id!=='D';
-       if(btn.parentElement.hidden)continue;
        const group=liveLab(labBase(period))?.strategies.find(g=>g.id===id);
        btn.disabled=!group;
        if(!group){status.textContent='待接入';result.textContent='';btn.dataset.held='false';btn.removeAttribute('aria-label');continue}
        const p=group.position,count=group.entries??(group.n+group.interrupted+Number(!!p));
-       ready++;entered+=count;held+=Number(!!p);
+       entered+=count;held+=Number(!!p);
        const {floating}=p?holdingQuote(p,quoteOK):{};
        const last=group.lastFilter?.at>=(group.lastBusy?.at??0)?group.lastFilter:group.lastBusy;
        const waiting=(group.shadow?.filter.waiting||0)+(group.shadow?.busy.waiting||0);
@@ -3169,7 +3122,7 @@ const autoCloud=(()=>{
        result.className=tone(p?floating:group.net);
        btn.setAttribute('aria-label',id+' '+liveNames[id]+' '+periodText(period)+'，'+state+'，'+note+'，查看复盘');
     }
-    text('groupActivity',(stale?'上次记录':ready+' 组')+' · 累计开仓 '+entered+' 笔 · 持仓 '+held+' 笔');
+    text('groupActivity',(stale?'上次记录 · ':'')+'累计开仓 '+entered+' 笔 · 持仓 '+held+' 笔');
  }
  function showHoldings(missing,lag,quoteOK){
     const list=$('autoPosition'),extra=$('holdingChecks'),rows=$('holdingCheckList');
@@ -3189,14 +3142,15 @@ const autoCloud=(()=>{
     const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
     showComposite(stale,quoteOK);
     showGroups(stale,quoteOK);
-    text('holdingCount',(onlyD?'D 策略':'主策略')+(stale?' · 上次记录':'')+' · '+holdings.length+' 笔');
     text('holdingTime','北京 '+quoteTime(active&&quoteOK?data.quoteTime:data.heartbeat)+(active&&quoteOK?' 报价':' 更新'));
-    if(onlyD&&(stale||!periods.every(t=>liveLab(labBase(t))?.strategies.some(g=>g.id==='D')))){
-       text('holdingCount','D 策略 · 待核对');
-       text('autoPosition','等待云端更新，暂时无法确认 D 策略持仓。');
-    }else if(!holdings.length)text('autoPosition',stale?'等待云端恢复，暂时无法确认当前持仓。':
-       onlyD?'D 策略当前无持仓。':'1 分钟和 5 分钟主策略均无持仓。');
-    else for(const h of holdings)holdingRow(list,h,quoteOK);
+    if(stale||!activeD()){
+       text('holdingCount','1 分钟 D · 待核对');
+       text('autoPosition','等待云端更新，暂时无法确认 1 分钟 D 持仓。');
+    }else{
+       text('holdingCount','1 分钟 D · '+holdings.length+' 笔');
+       if(!holdings.length)text('autoPosition','1 分钟 D 当前无持仓。');
+       for(const h of holdings)holdingRow(list,h,quoteOK);
+    }
     if(!extra.hidden){
        const prior=checks.filter(x=>!x.current).length;
        text('holdingCheckTitle','验证策略持仓 · '+checks.length+' 笔（'+(prior?'含切换前 '+prior+' 笔，':'')+'不计入主仓）');
@@ -3721,36 +3675,6 @@ const autoCloud=(()=>{
     if(!panel.hidden)tick();
  };
  $('autoRefresh').onclick=request;
- const views=[...$('strategyView').querySelectorAll('[data-view]')];
- function showView(){
-    $('autoCloud').dataset.dOnly=String(onlyD);
-    $('entryScope').hidden=onlyD;
-    $('dReminder').hidden=!onlyD;
-    for(const btn of views)btn.setAttribute('aria-pressed',String((btn.dataset.view==='D')===onlyD));
- }
- function switchView(focus){
-    if(focus===onlyD)return;
-    onlyD=focus;showView();
-    entryAlerts.changeScope();
-    chosenLab=0;page=null;holdingKey=lastRender=comparisonKey='';
-    clearVariant();
-    if(data)readHoldings();
-    if(onlyD)chart.setGuides(null,null);
-    paper.paint();paint();
- }
- for(const btn of views)btn.onclick=()=>{
-    try{localStorage.setItem(viewKey,btn.dataset.view)}catch{}
-    switchView(btn.dataset.view==='D');
- };
- window.addEventListener('storage',event=>{
-    if(event.key===viewKey)switchView(event.newValue!=='all');
- });
- showView();
- tabs.forEach(tab=>tab.onclick=()=>{
-    selected=Number(tab.dataset.autoPeriod);
-    for(const el of tabs)el.setAttribute('aria-pressed',String(el===tab));
-    paint();
- });
  return {tick};
 })();
 

@@ -480,8 +480,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoCloud[data-d-only=true] #autoFigures>:not(#autoStrategies),
 #autoCloud[data-d-only=true] .autoInfo{display:none}
 #autoCloud[data-d-only=true] #groupHint{color:#425e6c}
-#entryControls select,#entryVoice,#entryTest{min-height:32px;font-size:12px}
-#entryControls select{background:white;border:1px solid #d8e0e7;border-radius:7px;padding:4px 6px;max-width:100%}
+#entryVoice,#entryTest{min-height:32px;font-size:12px}
 #entryVoice{color:#795216;font-weight:650;padding:5px 10px;background:#fff1d1;border:1px solid #f3d697;border-radius:7px}
 #entryVoice[aria-pressed=true]{background:#e6f5ed;color:#136450;border-color:#b8e0cf}
 #autoCloud #entryNote{margin-top:4px;color:var(--sub)}
@@ -546,7 +545,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoGroups h3{font-size:14px;color:var(--ink);letter-spacing:0;margin-right:auto}
 #autoGroups p,#groupActivity,#studyStart{margin-top:2px;color:var(--sub);font-size:12px}
 #groupGrid{margin-top:9px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
-.groupLine{display:grid;align-items:stretch;grid-template-columns:minmax(108px,.67fr) repeat(2,minmax(0,1fr));font-size:12px}
+.groupLine{display:grid;align-items:stretch;grid-template-columns:minmax(108px,.67fr) minmax(0,1fr);font-size:12px}
 .groupLine+.groupLine{border-top:1px solid var(--border)}
 .groupHead{color:var(--sub);background:#f6f8fa;font-weight:550}
 .groupLine>span,.groupLine>strong{display:flex;align-items:center;gap:7px;padding:7px 12px}
@@ -559,13 +558,13 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .groupLine button[data-held="true"] span{font-weight:650;color:#183f62}
 .groupLine button:is(:hover,:focus-visible,[aria-expanded="true"]){background:#eaf2f8;box-shadow:inset 0 0 0 1px #81a5c4;outline:0}
 @container(max-width:610px){
- .groupLine{grid-template-columns:92px repeat(2,minmax(0,1fr))}
+ .groupLine{grid-template-columns:92px minmax(0,1fr)}
  .groupLine>span,.groupLine>strong{padding:7px;gap:4px;font-size:12px}
  .groupLine button{padding:7px;align-items:flex-start;flex-direction:column;justify-content:center;font-size:12px}
  .groupLine button small{font-size:11px}
 }
 @container(max-width:355px){
- .groupLine{grid-template-columns:73px repeat(2,minmax(0,1fr))}
+ .groupLine{grid-template-columns:73px minmax(0,1fr)}
  .groupLine>strong{align-items:flex-start;flex-direction:column;justify-content:center;gap:1px;padding:5px}
  .groupLine button{padding:7px 5px}
 }
