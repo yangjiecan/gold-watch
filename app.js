@@ -3169,7 +3169,7 @@ const autoCloud=(()=>{
     const day=86400;
     const yesterday=(t,today)=>t>=today-day&&t<today;
     const hour=t=>Math.floor((t+28800)/3600)%24;
-    const empty=()=>({n:0,wins:0,losses:0,gain:0,loss:0});
+    const empty=()=>({n:0,wins:0,losses:0});
     const sum=rows=>rows.reduce((out,r)=>{
        for(const k of Object.keys(out))out[k]+=r[k];
        return out;
@@ -3200,45 +3200,48 @@ const autoCloud=(()=>{
              if(![1,-1].includes(r.side)||!Number.isFinite(r.entry)||!Number.isFinite(r.exit)||
                 Math.abs((r.exit-r.entry)*r.side*10000-net)>.501)throw Error();
              h.n++;
-             if(net>0){h.wins++;h.gain+=net}
-             if(net<0){h.losses++;h.loss+=net}
+             if(net>0)h.wins++;
+             if(net<0)h.losses++;
           }
        }
        book={since,today,through:d.n,rows,total:sum(rows)};
     }
-    const mean=(amount,n)=>n?signed(amount/10000/n):'—';
+    function hourCard(list,i,r,count){
+       const card=line(list,'li','',count?'dhCard':'dhCard dhQuiet');
+       const head=line(card,'div','','dhHead');
+       line(head,'strong',pad(i)+':00–'+pad(i)+':59');
+       line(head,'span','下单 '+count+' 笔','dhQty');
+       const stats=line(card,'div','','dhStats');
+       const win=line(stats,'span','','dhRate');
+       line(win,'b',rate(r.wins,r.n));
+       line(win,'span','胜率');
+       const flat=r.n-r.wins-r.losses;
+       const outcome=r.n?r.wins+' 胜 '+r.losses+' 负'+(flat?' '+flat+' 平':''):count?'待平仓':'暂无下单';
+       line(stats,'span',outcome,'dhOutcome');
+       const track=line(card,'div','','dhTrack');
+       track.setAttribute('aria-hidden','true');
+       line(track,'i','').style.width=(r.n?r.wins/r.n*100:0)+'%';
+    }
     function render(d){
        const open=yesterday(d.position?.start,book.today)?hour(d.position.start):-1;
        const all=$('dhAll').checked;
        const key=[book.since,book.today,book.through,open,all,d.interrupted].join('/');
        if(rendered===key)return;
        rendered=key;
-       text('dhRange','北京时间 '+stamp(book.today-day).slice(0,10)+' · 00:00–23:59 · 美元');
+       text('dhRange',stamp(book.today-day).slice(0,10)+' · 北京时间');
        const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
        text('dhCount',(t.n+Number(open>=0))+' 笔');
        text('dhWinRate',rate(t.wins,t.n));
-       text('dhGain',mean(t.gain,t.wins));
-       text('dhLoss',mean(t.loss,t.losses));
        const bars=$('dhBars'),body=$('dhRows');
        bars.replaceChildren();body.replaceChildren();
        book.rows.forEach((r,i)=>{
           const count=counts[i],size=count/max*100+'%';
           const bar=line(bars,'i','',count?'':'dhZero');
           bar.style.height=size;bar.title=pad(i)+' 时 · '+count+' 笔';
-          if(!count&&!all)return;
-          const tr=line(body,'tr','');
-          const title=line(tr,'th',pad(i)+':00');
-          title.scope='row';line(title,'span','–'+pad(i)+':59');
-          const qty=line(tr,'td','');
-          line(qty,'i','').style.setProperty('--share',size);
-          line(qty,'b',String(count));
-          const win=line(tr,'td',rate(r.wins,r.n));
-          if(r.n)line(win,'small',' '+r.wins+'/'+r.n);
-          line(tr,'td',mean(r.gain,r.wins),r.wins?'up':'');
-          line(tr,'td',mean(r.loss,r.losses),r.losses?'down':'');
+          if(count||all)hourCard(body,i,r,count);
        });
-       if(!body.childElementCount)line(line(body,'tr',''),'td','昨日暂无模拟下单','dhEmpty').colSpan=5;
-       text('dhNote','按昨日开仓时间分组，跨日平仓仍计入昨日。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。平均盈利、平均亏损分别只算盈利单和亏损单。'+
+       if(!body.childElementCount)line(body,'li','昨日暂无模拟下单','dhEmpty');
+       text('dhNote','按昨日开仓时间分组。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。'+
           (open>=0?' '+pad(open)+' 时有 1 笔持仓，仅计下单数。':'')+
           (d.interrupted?' 中断记录缺少开仓时间，不计入统计。':''));
     }
