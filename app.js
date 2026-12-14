@@ -2049,7 +2049,7 @@ const paper=(()=>{
  }
  function color(id,x){
     const node=$(id),previous=Number(node.dataset.last);
-    if(['trackValue','paperFloat','paperMiniNet'].includes(id)&&Number.isFinite(previous)&&Number.isFinite(x)&&previous!==x){
+    if(['trackValue','paperFloat','paperMiniNet','paperPreviewAmount','paperLongNet','paperShortNet'].includes(id)&&Number.isFinite(previous)&&Number.isFinite(x)&&previous!==x){
        node.removeAttribute('data-flash');
        void node.offsetWidth;
        node.dataset.flash=x>previous?'rise':'fall';
@@ -2057,6 +2057,37 @@ const paper=(()=>{
     if(x==null)delete node.dataset.last;else if(previous!==x)node.dataset.last=String(x);
     set(id,x==null?'—':money(x));
     $(id).className=x>0?'up':x<0?'down':'';
+ }
+ // 试算只读取草稿或挂单，按持仓平仓侧的报价计价，不扣第二次点差。
+ function previewPrice(live,order,q){
+    if(!live)return null;
+    let entry,lots;
+    try{
+       entry=order?.target??requestedPrice();
+       if(entry===null)return null;
+       lots=order?.lots??number('paperLots');
+    }catch{return null}
+    const side=order?.side??chosen;
+    const buy=engine.pnl({entry,lots,side:1},q?.bid);
+    const sell=engine.pnl({entry,lots,side:-1},q?.ask);
+    return {entry,lots,side,buy,sell,net:side===1?buy:side===-1?sell:null};
+ }
+ function drawPreview(preview,q,waiting){
+    const selected=!!preview?.side;
+    $('paperFloatStat').hidden=selected;
+    $('paperPreviewStat').hidden=!selected;
+    color('paperPreviewAmount',preview?.net??null);
+    $('paperPreview').hidden=!preview;
+    if(!preview)return;
+    const {entry,lots,side,buy,sell}=preview;
+    set('paperPreviewBase','假设开仓 '+fmt(entry)+' · '+lots.toFixed(2)+' 手');
+    set('paperPreviewTime',q?'北京 '+dateTime(q.time).slice(-8):'等待有效报价');
+    $('paperPreviewLong').hidden=side===-1;
+    $('paperPreviewShort').hidden=side===1;
+    set('paperLongMark','当前卖出价 '+fmt(q?.bid));
+    set('paperShortMark','当前买入价 '+fmt(q?.ask));
+    color('paperLongNet',buy);color('paperShortNet',sell);
+    set('paperPreviewNote',(waiting?'挂单尚未成交。':'无需下单即可试算。')+'盈亏已含点差，不计入余额和净值。');
  }
  function availableTime(){
     return replayMinuteFile?.at(-1)?.[0]+60;
@@ -2081,13 +2112,16 @@ const paper=(()=>{
     $('paperLayer').disabled=previewSelected||!good;
     $('paperMini').hidden=openPanel;
     const floating=p?engine.pnl(p,mark):0;
+    const preview=previewPrice(!replay&&!p&&!book.invalid,o,good?q:null);
+    drawPreview(preview,good?q:null,!!o);
     const end=replay&&now>=availableTime();
     set('paperName',replay?'回放模拟':'实时模拟');
     set('paperMode','虚拟美元');
     set('paperCompact',p?sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · 浮盈亏':
-       o?sideName(o.side)+'挂单 · '+o.lots.toFixed(2)+' 手 · '+orderRule(o)+(good?'':' · 待报价'):'余额 '+fmt(a.balance,3));
-    color('paperMiniNet',p?floating:0);
-    $('paperMiniNet').hidden=!p;
+       preview?.side?sideName(preview.side)+(o?'挂单':'')+' '+preview.lots.toFixed(2)+' 手 · '+
+          (o?orderRule(o):fmt(preview.entry))+' · 试算盈亏'+(good?'':' · 待报价'):'余额 '+fmt(a.balance,3));
+    color('paperMiniNet',p?floating:preview?.net??null);
+    $('paperMiniNet').hidden=!p&&!preview?.side;
     $('paperPractice').hidden=replay||!!p||!!o;
     set('paperToggleText',p?'模拟持仓':o?'模拟挂单':'模拟下单');
     set('paperManage',openPanel?'收起':p?'管理持仓':o?'管理挂单':'展开模拟');
@@ -2132,7 +2166,7 @@ const paper=(()=>{
     if(!replay&&!p&&!o){
        $('paperTrigger').dataset.order=String(custom);
        $('paperTrigger').dataset.error='false';
-       set('paperTrigger',!custom?'下单价留空时按市价成交，填入价格可挂单等待。':
+       set('paperTrigger',!custom?'填下单价即可实时试算盈亏，留空按市价成交。':
           !chosen?'请选择做多或做空，核对触发条件后再挂单。':'等待有效报价后显示挂单条件。');
        set('paperSubmit',custom?'确认模拟挂单':chosen?'确认模拟'+sideName(chosen):'确认模拟下单');
     }

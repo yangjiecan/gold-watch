@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=34629a09a7">
+<link rel="stylesheet" href="style.css?v=df8a50b284">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -75,7 +75,9 @@
   <div id="paperPanel" hidden>
    <div class="paperStats">
     <div>余额 <b id="paperBalance">—</b></div><div>净值 <b id="paperEquity">—</b></div>
-    <div>已实现盈亏 <b id="paperRealized">—</b></div><div>浮动盈亏 <b id="paperFloat">—</b></div>
+    <div>已实现盈亏 <b id="paperRealized">—</b></div>
+    <div id="paperFloatStat">浮动盈亏 <b id="paperFloat">—</b></div>
+    <div id="paperPreviewStat" hidden>试算盈亏 · 美元 <b id="paperPreviewAmount">—</b></div>
    </div>
    <p id="paperSource"></p>
    <div id="paperOrder">
@@ -100,11 +102,19 @@
     </div>
     <div class="paperFields" id="paperFields">
      <label>手数 <input type="number" min="0.01" max="1" step="0.01" id="paperLots" inputmode="decimal" value="0.01" required></label>
-     <label id="paperPriceBox">下单价<input id="paperPrice" type="text" placeholder="留空按市价" inputmode="decimal" autocomplete="off" aria-describedby="paperTrigger"></label>
+     <label id="paperPriceBox">下单价<input id="paperPrice" type="text" placeholder="留空按市价" inputmode="decimal" autocomplete="off" aria-describedby="paperPreview paperTrigger"></label>
      <label>止损价<input id="paperStop" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
      <label>止盈价<input id="paperTake" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
      <label id="paperSpreadBox" hidden>假设点差<input id="paperSpread" type="number" min="0" max="10" step="0.001" value="0.200" inputmode="decimal" required></label>
     </div>
+    <section id="paperPreview" aria-label="实时试算盈亏" hidden>
+     <div class="previewHeading"><strong>实时试算盈亏</strong><span id="paperPreviewBase"></span><span id="paperPreviewTime"></span></div>
+     <div class="previewSides">
+      <div id="paperPreviewLong"><span>做多</span><span id="paperLongMark"></span><b id="paperLongNet"></b></div>
+      <div id="paperPreviewShort"><span>做空</span><span id="paperShortMark"></span><b id="paperShortNet"></b></div>
+     </div>
+     <p id="paperPreviewNote"></p>
+    </section>
     <p id="paperTrigger" hidden></p>
     <p id="paperEstimate"></p>
     <div class="paperActions">
@@ -461,5 +471,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=04e51e1794"></script>
+<script src="app.js?v=77d5869d74"></script>
 </body></html>
