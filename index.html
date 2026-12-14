@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=5946b751fa">
+<link rel="stylesheet" href="style.css?v=bce2672ecc">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -175,16 +175,16 @@
    <button type="button" aria-controls="autoPanel" aria-expanded="false" id="autoToggle">查看云端复盘</button>
   </div>
   <div class="autoBar" id="entryControls">
-   <strong>开仓提醒</strong>
-   <select id="entryScope" aria-label="模拟开仓提醒范围">
-    <option value="all">主策略和验证策略</option>
+   <strong>开平仓提醒</strong>
+   <select id="entryScope" aria-label="云端模拟开平仓提醒范围">
+    <option value="all">主策略和 A–E 组</option>
     <option value="main">仅主策略</option>
    </select>
    <button type="button" id="entryVoice" aria-pressed="false"><span data-i="sound"></span><span id="entryVoiceText">开启语音</span></button>
    <button type="button" id="entryTest" class="link">试听</button>
   </div>
-  <p id="entryNote" role="status">实时看板打开时，新模拟单会弹窗提醒。语音需在本浏览器开启。</p>
-  <aside id="entryBanner" aria-label="云端模拟开仓提醒" hidden>
+  <p id="entryNote" role="status">实时看板打开时，模拟开仓和平仓都会弹窗。语音需在本浏览器开启。</p>
+  <aside id="entryBanner" aria-label="云端模拟开平仓提醒" hidden>
    <div id="entryNotice" role="alert" aria-atomic="true"></div>
    <div class="entryActions">
     <button type="button" id="entryLocate">查看持仓</button>
@@ -540,5 +540,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=82b16d2b8a"></script>
+<script src="app.js?v=e7dee49885"></script>
 </body></html>

@@ -1583,6 +1583,13 @@ function bindChartFullscreen(){
  function sync(){
     const expanded=document.fullscreenElement===card||Boolean(stage?.open);
     card.classList.toggle('chartExpanded',expanded);
+    // 全屏时只有图表卡内的元素可见。
+    const banner=$('entryBanner'),local=$('toast');
+    if(expanded&&banner.parentNode!==card)card.append(banner,local);
+    if(!expanded&&banner.parentNode===card){
+       $('entryNote').after(banner);
+       $('modal').after(local);
+    }
     document.body.classList.toggle('chartScreenOpen',expanded);
     button.setAttribute('aria-pressed',String(expanded));
     const label=expanded?'退出全屏':'全屏';
@@ -1872,7 +1879,11 @@ const paper=(()=>{
        (p.ambiguous?' · 同分钟双触，按止损优先':'')+(p.gap?' · 期间有报价缺口':'');
     message(msg);
     if(p.mode==='replay')pause();
-    if(!openPanel)toast(msg);
+    if(p.mode==='live'){
+       const reason=p.reason==='手动平仓'?'':' · '+p.reason;
+       toast('手动模拟已平仓 · '+sideName(p.side)+' '+p.lots.toFixed(2)+' 手'+reason+
+          ' · 开仓 '+fmt(p.entry)+' → 平仓 '+fmt(p.exit)+' · 盈亏 '+money(p.net)+' 美元'+(p.gap?' · 期间有报价缺口':''));
+    }else if(!openPanel)toast(msg);
  }
  function sync(kind,book,q,now){
     const o=book.data.order;
@@ -2495,9 +2506,9 @@ const autoCloud=(()=>{
        voice.disabled=$('entryTest').disabled=!canSpeak;
        voice.setAttribute('aria-pressed',String(speaking));
        text('entryVoiceText',speaking?'语音已开':'开启语音');
-       note(!canSpeak?'本浏览器不支持语音，仍可看到开仓弹窗。':speaking?
-          '新模拟单会弹窗并播报。请保持实时看板打开，后台标签页可能延迟。':
-          '新模拟单会弹窗提醒。点「开启语音」可同时播报方向、开仓价和手数。');
+       note(!canSpeak?'本浏览器不支持语音，模拟开仓和平仓仍会弹窗。':speaking?
+          '模拟开仓和平仓都会弹窗并播报。请保持实时看板打开，后台标签页可能延迟。':
+          '请保持实时看板打开。模拟开仓和平仓都会弹窗，开启语音后还会播报平仓盈亏。');
     }
     function stopVoice(){
        if(utterance){utterance=null;window.speechSynthesis.cancel();controls()}
@@ -2518,7 +2529,7 @@ const autoCloud=(()=>{
           u.lang='zh-CN';u.rate=1.05;utterance=u;
           u.onstart=()=>{
              clearTimeout(timer);
-             if(utterance===u)note(preview?'正在试听中文开仓提醒…':'正在播报模拟开仓…');
+             if(utterance===u)note(preview?'正在试听中文提醒…':'正在播报模拟成交…');
           };
           u.onend=()=>{
              clearTimeout(timer);
@@ -2537,9 +2548,9 @@ const autoCloud=(()=>{
     }
     voice.onclick=()=>{
        speaking=!speaking;storage.set('voice',speaking?'1':'0');controls();
-       if(speaking)speak('模拟开仓语音提醒已开启。');else stopVoice();
+       if(speaking)speak('模拟开仓和平仓语音提醒已开启。');else stopVoice();
     };
-    $('entryTest').onclick=()=>{controls();speak('这是模拟开仓语音试听。没有新订单。',true)};
+    $('entryTest').onclick=()=>{controls();speak('这是模拟开仓和平仓语音试听。没有新订单。',true)};
     scope.onchange=()=>{storage.set('scope',scope.value);dismiss();stopVoice()};
     $('entryDismiss').onclick=()=>{dismiss();stopVoice()};
     $('entryLocate').onclick=()=>{
@@ -2548,22 +2559,27 @@ const autoCloud=(()=>{
        const box=$('autoHoldings');box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'});
     };
     controls();
-    // 持仓和复盘按周期、策略分开；同秒同向同价的开仓只提醒一次。
+    // 订单身份用于替换持仓，事件身份区分开仓和平仓；平行策略仅合并同一成交结果。
     const fillKey=h=>[h.p.start,h.p.side,h.p.entry].join('/');
     const orderKey=h=>[h.period,fillKey(h),h.id||'main'].join('/');
+    const eventKey=h=>orderKey(h)+(h.closed?'/closed':'');
+    const eventTime=h=>h.closed?h.p.finished:h.p.start;
+    const notifyKey=h=>h.closed?[fillKey(h),'closed',h.p.finished,h.p.net].join('/'):fillKey(h);
     const periodList=group=>periods.filter(t=>group.some(h=>h.period===t));
     const rows=()=>holdings.concat(checks.filter(x=>x.current));
-    // 两次轮询间已平仓的短单不再出现在持仓中。仅补充新的已结束事实，禁止重播旧成交。
+    // 只从已结算记录识别平仓，断流、仓位消失和未成交信号不算平仓。
     function recentExits(){
        const entries=[];
        for(const period of periods){
           const b=data.books[period];
           const add=(p,id,label)=>{
-             if(!p||![p.start,p.finished,p.entry].every(Number.isFinite)||![1,-1].includes(p.side)||
+             if(!p||![p.start,p.finished,p.entry].every(Number.isFinite)||p.start<=0||p.entry<=0||![1,-1].includes(p.side)||
                 p.finished<p.start||p.finished>data.heartbeat||data.heartbeat-p.finished>20)return;
-             entries.push({period,p,id,label,closed:true});
+             // A–E 摘要的净额为 1 盎司的已实现价差，可由开仓价与方向还原平仓价。
+             const exit=Number.isFinite(p.exit)?p.exit:Number.isFinite(p.net)?p.entry+p.side*p.net:null;
+             entries.push({period,p:{...p,exit},id,label,closed:true});
           };
-          add(b.details[0]);
+          for(const detail of b.details)add(detail);
           for(const g of liveLab(b.comparison)?.strategies||[]){
              if(ids.includes(g.id))add(g.lastExit,g.id,g.id+' '+liveNames[g.id]);
           }
@@ -2571,30 +2587,45 @@ const autoCloud=(()=>{
        return entries;
     }
     const direction=h=>h.p.side===1?'做多':'做空';
-    const heading=list=>list.every(h=>h.closed)?'模拟已开仓并已平仓':
-       list.some(h=>!h.label&&!h.closed)?'云端模拟已开仓':'验证策略已模拟开仓';
+    function heading(list){
+       if(list.every(h=>h.closed)){
+          if(list.every(h=>h.quick))return '模拟已开仓并已平仓';
+          return list.some(h=>!h.label)?'云端模拟已平仓':'验证策略已模拟平仓';
+       }
+       if(list.some(h=>h.closed))return '模拟开平仓提醒';
+       return list.some(h=>!h.label)?'云端模拟已开仓':'验证策略已模拟开仓';
+    }
+    const outcome=p=>!Number.isFinite(p.net)?'盈亏待核对':p.net===0?'持平':
+       (p.net>0?'盈利 ':'亏损 ')+fmt(Math.abs(p.net))+' 美元';
     function render(){
        if(!shown.length){dismiss();return}
        const notice=$('entryNotice');
        notice.replaceChildren();
        line(notice,'strong',heading(shown));
+       banner.dataset.event=shown[0].closed?'close':'open';
        $('entryLocate').hidden=shown.every(h=>h.closed);
        const groups=new Map();
        for(const h of shown){
-          const k=fillKey(h)+(h.closed?'/'+h.p.finished:'');
+          const k=notifyKey(h);
           if(!groups.has(k))groups.set(k,[]);
           groups.get(k).push(h);
        }
        for(const group of groups.values()){
           const h=group[0],p=h.p,article=document.createElement('article');
           const times=periodList(group);
-          const what=times.map(periodText).join('和')+' · '+direction(h)+' '+(group.length>1?'各 ':'')+'0.01 手'+(h.closed?' · 已平仓':'');
+          const what=times.map(periodText).join('和')+' · '+direction(h)+' '+(group.length>1?'各 ':'')+'0.01 手';
           const names=times.map(t=>(times.length>1?periodText(t)+' ':'')+group.filter(x=>x.period===t).map(x=>x.label||'主策略').join('、'));
-          line(article,'small','北京 '+quoteTime(p.start)+' · '+names.join(' / '));
-          line(article,'b',what).dataset.side=String(p.side);
-          const same=group.every(x=>x.p.stop===p.stop&&x.p.take===p.take);
-          line(article,'div','开仓 '+fmt(p.entry)+(h.closed?'　'+quoteTime(p.finished).slice(-8)+' 已平仓':
-             same?'　止盈 '+fmt(p.take)+'　止损 '+fmt(p.stop):'　各策略止盈止损见持仓'));
+          line(article,'small','北京 '+quoteTime(eventTime(h))+' · '+names.join(' / '));
+          if(h.closed){
+             const reason=p.reason&&group.every(x=>x.p.reason===p.reason)?' · '+p.reason:'';
+             line(article,'div',what+' · 已平仓'+reason);
+             line(article,'b',(group.length>1?'每笔':'')+outcome(p)).dataset.result=p.net>0?'win':p.net<0?'loss':'flat';
+             line(article,'div','开仓 '+fmt(p.entry)+'　→　平仓 '+fmt(p.exit));
+          }else{
+             line(article,'b',what+(shown.some(x=>x.closed)?' · 持仓中':'')).dataset.side=String(p.side);
+             const same=group.every(x=>x.p.stop===p.stop&&x.p.take===p.take);
+             line(article,'div','开仓 '+fmt(p.entry)+(same?'　止盈 '+fmt(p.take)+'　止损 '+fmt(p.stop):'　各策略止盈止损见持仓'));
+          }
           notice.append(article);
        }
        const opposed=new Set(rows().map(h=>h.p.side)).size>1;
@@ -2607,18 +2638,20 @@ const autoCloud=(()=>{
           const audible=[];
           const notified=new Set((storage.get('recent-fills')||'').split(',').filter(Boolean));
           for(const h of fresh){
-             if(notified.has(fillKey(h)))continue;
-             notified.add(fillKey(h));
+             if(notified.has(notifyKey(h)))continue;
+             notified.add(notifyKey(h));
              audible.push(h);
           }
           if(!audible.length||banner.hidden||$('autoCloud').hidden)return;
           storage.set('recent-fills',[...notified].slice(-32).join(','));
-          const title=heading(fresh);
+          const title=heading(audible);
           const body=audible.map(h=>{
-             const same=fresh.filter(x=>fillKey(x)===fillKey(h));
-             const subject=same.length>1?'多组模拟':h.label?'验证组':'主策略';
-             return subject+periodList(same).map(periodText).join('和')+' '+direction(h)+(same.length>1?' 各 ':' ')+'0.01 手，开仓价 '+
-                h.p.entry.toFixed(3)+(same.every(x=>x.closed)?'，已平仓':'');
+             const same=fresh.filter(x=>notifyKey(x)===notifyKey(h));
+             const subject=same.length>1?'多组模拟':h.label?'验证组 '+h.label:'主策略';
+             const order=subject+periodList(same).map(periodText).join('和')+' '+direction(h)+(same.length>1?' 各 ':' ')+'0.01 手';
+             if(!h.closed)return order+'，开仓价 '+h.p.entry.toFixed(3);
+             const price=Number.isFinite(h.p.exit)?'，平仓价 '+h.p.exit.toFixed(3):'';
+             return order+'，已平仓'+price+'，'+(same.length>1?'每笔':'')+outcome(h.p);
           }).join('。');
           if(speaking)speak(title+'。'+body.replaceAll('0.01 手','零点零一手'));
           else if(cfg.sound)chime();
@@ -2630,26 +2663,30 @@ const autoCloud=(()=>{
     }
     function sample(){
        if($('autoCloud').hidden||!data.heartbeat)return;
-       const all=rows().concat(recentExits()),last=previous;
+       const active=rows(),all=recentExits().concat(active),last=previous;
        const now=Date.now()/1000;
        if(!last||data.startedAt!==last.startedAt){
-          previous={startedAt:data.startedAt,heartbeat:data.heartbeat,keys:new Set(all.map(orderKey))};
+          if(last){dismiss();stopVoice()}
+          previous={startedAt:data.startedAt,heartbeat:data.heartbeat,keys:new Set(all.map(eventKey))};
           return;
        }
        if(data.market!=='open'||now-data.quoteTime>10||data.quoteTime>now+10||
           now-data.heartbeat>15||data.heartbeat>now+10||data.heartbeat<last.heartbeat)return;
-       const fresh=all.filter(h=>(!h.label||scope.value==='all')&&!last.keys.has(orderKey(h))&&
-          h.p.start>last.heartbeat-10&&now-h.p.start<=20&&h.p.start<=data.quoteTime);
-       previous={startedAt:data.startedAt,heartbeat:data.heartbeat,keys:new Set(all.map(orderKey))};
+       const fresh=all.filter(h=>(!h.label||scope.value==='all')&&!last.keys.has(eventKey(h))&&
+          eventTime(h)>last.heartbeat-10&&now-eventTime(h)<=20&&eventTime(h)<=data.quoteTime);
+       for(const h of fresh)h.quick=h.closed&&!last.keys.has(orderKey(h))&&h.p.start>last.heartbeat-10&&now-h.p.start<=20;
+       // 保留最近的事件键，即使某次摘要暂时漏了一笔，恢复时也不会重播。
+       const keys=new Set([...last.keys,...all.map(eventKey)]);
+       previous={startedAt:data.startedAt,heartbeat:data.heartbeat,keys:new Set([...keys].slice(-96))};
        if(!fresh.length)return;
-       shown=fresh.concat(shown.filter(old=>old.closed||all.some(h=>!h.closed&&orderKey(h)===orderKey(old))));
+       shown=fresh.concat(shown.filter(old=>old.closed||active.some(h=>orderKey(h)===orderKey(old))));
        render();announce(fresh);
     }
     function expire(quoteOK){
        if(!shown.length)return;
        const active=rows(),prior=shown;
-       shown=quoteOK?shown.filter(h=>Date.now()/1000-h.p.start<35).map(h=>h.closed?h:
-          active.find(x=>orderKey(x)===orderKey(h))).filter(Boolean):[];
+       shown=shown.filter(h=>(h.closed||quoteOK)&&Date.now()/1000-eventTime(h)<35).map(h=>h.closed?h:
+          active.find(x=>orderKey(x)===orderKey(h))).filter(Boolean);
        if(shown.length!==prior.length||shown.some((h,i)=>h.p.stop!==prior[i].p.stop||h.p.take!==prior[i].p.take)){
           render();if(!shown.length)stopVoice();
        }
