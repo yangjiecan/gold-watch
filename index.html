@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=04fff69c86">
+<link rel="stylesheet" href="style.css?v=b440c7e5b5">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -107,7 +107,7 @@
      <button id="paperWithdraw" type="button" class="outline">撤销挂单</button>
      <span id="paperPendingInfo"></span>
     </div>
-    <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span><button type="button" id="paperLayer" aria-pressed="true" aria-controls="chart">模拟价位线</button></div>
+    <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span><button type="button" id="paperLayer" aria-pressed="false" aria-controls="chart">显示手动点位</button></div>
     <div id="paperTrack" class="pnlCard" hidden>
      <div class="pnlHeader"><strong>持仓盈亏 · 美元</strong><span id="trackTime"></span><b id="trackValue"></b></div>
      <div class="pnlPlot">
@@ -175,15 +175,20 @@
    <p class="paperRules" id="paperRules"></p>
   </div>
  </section>
- <section id="autoCloud" hidden aria-labelledby="autoTitle">
+ <section id="autoCloud" hidden aria-labelledby="autoTitle" data-d-only="true">
   <div class="autoBar">
    <h2 id="autoTitle"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18a4.5 4.5 0 0 1-1-8.9A7 7 0 0 1 18 8a5 5 0 0 1 0 10H6Z"/><path d="m8 14 3-3 2 2 3-3"/></svg>云端自动模拟</h2>
    <span id="autoStatus">正在连接</span>
+   <div id="strategyView" class="autoTabs" role="group" aria-label="云端策略显示范围">
+    <button type="button" data-view="D" aria-pressed="true">仅看 D</button>
+    <button type="button" data-view="all" aria-pressed="false">全部策略</button>
+   </div>
    <button type="button" aria-controls="autoPanel" aria-expanded="false" id="autoToggle">查看云端复盘</button>
   </div>
   <div class="autoBar" id="entryControls">
    <strong>开平仓提醒</strong>
-   <select id="entryScope" aria-label="云端模拟开平仓提醒范围">
+   <span id="dReminder">仅现版 D · 1 分钟和 5 分钟</span>
+   <select id="entryScope" aria-label="云端模拟开平仓提醒范围" hidden>
     <option value="all">全部策略（含对照）</option>
     <option value="current">主策略和现版 A–F</option>
     <option value="main">仅主策略</option>
@@ -588,5 +593,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=e183a95ab1"></script>
+<script src="app.js?v=39c8e7f4b9"></script>
 </body></html>

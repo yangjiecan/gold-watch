@@ -482,6 +482,10 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #autoStatus[data-tone=wait]{color:#8d561b;background:#fff1de}
 #autoCloud #entryControls{margin-top:9px;gap:6px 9px;font-size:12px}
 #entryControls strong{color:var(--ink)}
+#dReminder{color:#215b54;font-weight:600}
+#autoCloud[data-d-only=true] #autoFigures>:not(#autoStrategies),
+#autoCloud[data-d-only=true] .autoInfo{display:none}
+#autoCloud[data-d-only=true] #groupHint{color:#425e6c}
 #entryControls select,#entryVoice,#entryTest{min-height:32px;font-size:12px}
 #entryControls select{background:white;border:1px solid #d8e0e7;border-radius:7px;padding:4px 6px;max-width:100%}
 #entryVoice{color:#795216;font-weight:650;padding:5px 10px;background:#fff1d1;border:1px solid #f3d697;border-radius:7px}

@@ -30,6 +30,10 @@ try{Object.assign(cfg,JSON.parse(localStorage.getItem('gold-prefs')||'{}'));}cat
 cfg.feed='public';
 function save(){localStorage.setItem('gold-prefs',JSON.stringify(cfg))}
 let tab='live',mode=cfg.feed,view=null,at=1796738040,count=72,pageIndex=0,playing=false;
+// 临时视图与原先的提醒偏好分开保存，切回全部时继续使用原来的范围。
+const viewKey='gold-cloud-strategy-view';
+let onlyD=true;
+try{onlyD=localStorage.getItem(viewKey)!=='all'}catch{}
 let audioCtx,toastTimer,timer,seq=0,pending=false,received=0,online=true;
 let practicePlayback=false;
 const opened=Date.now()/1000;
@@ -1113,7 +1117,7 @@ function countdownText(seconds){
  return pad(Math.floor(n/60))+':'+pad(n%60);
 }
 function guideAlert(plan,event,title,detail){
- if(!cfg.trade||plan.alerts.includes(event))return;
+ if(onlyD||!cfg.trade||plan.alerts.includes(event))return;
  plan.alerts.push(event);
  const subject=periodText(plan.period)+' · '+title;
  if(cfg.sound)chime();
@@ -1359,7 +1363,7 @@ function renderTradeGuide(){
  const z=p?.zone||state[chartSeconds];
  const mark=z?.quality==='watch'&&Number.isFinite(z.level)&&!z.missing?
     {...z,zoneTime:z.time,stage:z.touched?'touched':'watch',deadline:z.time+120}:null;
- if(!referencePeriod)chart.setGuides(fresh?mark:null,p&&!p.finished?p:null,s?.time);
+ if(!referencePeriod)chart.setGuides(!onlyD&&fresh?mark:null,!onlyD&&p&&!p.finished?p:null,s?.time);
  showGuideMessage(advice(p,z,s,now,fresh,record));
  renderDecision(p,z,fresh,record,s);
  showGuideNumbers(s,z,p,fresh);
@@ -1765,7 +1769,11 @@ const positionLayer=(()=>{
     }
     strip.hidden=!list.length||!chart.bars.length||!!chart.offset||chart.preview;
     const active=list.find(x=>x.key===chosen)||list[0];
-    if(!active){chart.setPositions([],linked&&here);return}
+    if(!active){
+       pick.removeAttribute('title');
+       for(const id of ['positionEntry','positionTake','positionStop'])$(id).textContent='';
+       chart.setPositions([],linked&&here);return;
+    }
     if(pick.value!==active.key)pick.value=active.key;
     pick.title=active.title+' 北京时间 · 开仓 '+fmt(active.p.entry);
     for(const [id,field] of [['positionEntry','entry'],['positionTake','take'],['positionStop','stop']]){
@@ -1819,6 +1827,7 @@ const paper=(()=>{
  const sideName=n=>n===1?'做多':'做空';
  const price=x=>Math.round(x*1000)/1000;
  let openPanel=false,chosen=0,formKey='',lastHistory='';
+ let manualLayerStart=null,replayLayer=true;
  function set(id,value){
     const node=$(id);
     if(node.textContent!==String(value))node.textContent=value;
@@ -2263,16 +2272,22 @@ const paper=(()=>{
     const good=!book.invalid&&engine.valid(kind,q,now)&&(!p||q.time>=p.last);
     const canAct=good&&(!replay||!pending)&&(!p||p.last===q.time);
     const mark=p&&good?(p.side===1?q.bid:q.ask):null;
-    const show=good&&$('paperLayer').getAttribute('aria-pressed')==='true';
+    // 从浏览器恢复的手动模拟仓不自动上图。只允许为当前这笔手动开启，回放独立。
+    const layer=$('paperLayer'),manualAllowed=!onlyD&&!positionLayer.privateView();
+    if(!replay&&(!p||!manualAllowed||p.start!==manualLayerStart))manualLayerStart=null;
+    const enabled=replay?replayLayer:manualLayerStart!==null;
+    const show=good&&enabled;
+    layer.setAttribute('aria-pressed',String(enabled));
+    set('paperLayer',replay?'模拟价位线':!manualAllowed?'手动点位已隐藏':enabled?'隐藏手动点位':'显示手动点位');
     chart.setPaper(replay&&openPanel&&show&&!previewSelected?p:null);
     positionLayer.setManual(!replay&&show?p:null);
-    $('paperLayer').disabled=previewSelected||!good;
+    layer.disabled=previewSelected||!good||(!replay&&!manualAllowed);
     $('paperMini').hidden=openPanel;
     const floating=p?engine.pnl(p,mark):0;
     const preview=previewPrice(!replay&&!p&&!book.invalid,o,good?q:null);
     drawPreview(preview,good?q:null,!!o);
     const end=replay&&now>=availableTime();
-    set('paperName',replay?'回放模拟':'实时模拟');
+    set('paperName',replay?'回放模拟':'手动模拟');
     set('paperMode','虚拟美元');
     set('paperCompact',p?sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · 浮盈亏':
        preview?.side?sideName(preview.side)+(o?'挂单':'')+' '+preview.lots.toFixed(2)+' 手 · '+
@@ -2364,6 +2379,7 @@ const paper=(()=>{
  }
  function paint(){
     try{drawPaper()}catch(e){
+       positionLayer.setManual(null);chart.setPaper(null);
        for(const id of ['paperSubmit','paperClose','paperAmend'])$(id).disabled=true;
        message('模拟账户已暂停，请重新加载或检查报价。',true);
        console.error(e);
@@ -2489,8 +2505,12 @@ const paper=(()=>{
     return requested;
  }
  $('paperLayer').onclick=()=>{
-    const b=$('paperLayer');
-    b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));paint();
+    if(type()==='replay')replayLayer=!replayLayer;
+    else if(!onlyD&&!positionLayer.privateView()){
+       const p=read('live').data.position;
+       manualLayerStart=p&&manualLayerStart!==p.start?p.start:null;
+    }
+    paint();
  };
  const replayOpen=()=>read('replay').data.position;
  return {paint,cursor,replayOpen};
@@ -2523,26 +2543,31 @@ const autoCloud=(()=>{
  // 复盘页可切换版本，持仓卡只跟随当前运行版，提醒范围单独设置。
  let chosenLab=0;
  const labBase=(period=selected)=>data?.books?.[period]?.comparison;
- const liveLab=c=>c?.optimized??c?.independent;
+ const liveLab=c=>onlyD?c?.optimized:c?.optimized??c?.independent;
  const liveVersion=c=>c?.optimized?4:c?.independent?3:1;
- const labVersion=()=>chosenLab===1?1:chosenLab===3&&labBase()?.independent?3:liveVersion(labBase());
- const activeLab=()=>{const c=labBase(),v=labVersion();return v===4?c.optimized:v===3?c.independent:c};
+ const labVersion=()=>onlyD?4:chosenLab===1?1:chosenLab===3&&labBase()?.independent?3:liveVersion(labBase());
+ const activeLab=()=>{const c=labBase(),v=labVersion();return v===4?c?.optimized:v===3?c?.independent:c};
  const independentMode=()=>labVersion()>=3;
  const labTitle=id=>id+' '+(independentMode()?liveNames:labels)[id];
  for(const btn of labTabs)btn.onclick=()=>{
     chosenLab=Number(btn.dataset.lab);clearVariant();comparisonKey='';lastRender='';paint();
  };
- // 两个周期的主仓始终可见。平行验证可能使用同一入场信号，不能合计为主仓。
+ // 持仓列表与图表共用同一组可见订单。只看 D 时不从主仓、旧版或对照仓补位。
  let holdings=[],checks=[],holdingKey='',composite=null;
  const hasPositions=()=>!!(holdings.length||checks.length||composite?.position);
  function readHoldings(){
     holdings=[];checks=[];
     // 综合组只有一份跨周期账本，不占用主仓或五组的统计名额。
-    const f=data.composite;
+    const f=onlyD?null:data.composite;
     composite=f&&positionOK(f.position)&&[f.startedAt,f.n,f.wins,f.net,f.drawdown,f.interrupted,f.skipped].every(Number.isFinite)&&
        [f.batches,f.regimes,f.details].every(a=>Array.isArray(a)&&a.length<=30&&a.every(x=>Number.isFinite(x?.net)))?f:null;
     for(const period of periods){
        const {position,comparison}=data.books[period];
+       if(onlyD){
+          const p=liveLab(comparison)?.strategies.find(s=>s.id==='D')?.position;
+          if(p)holdings.push({period,p,id:'D',label:'D '+liveNames.D});
+          continue;
+       }
        if(position)holdings.push({period,p:position});
        const latest=liveLab(comparison);
        for(const group of [comparison?.optimized,comparison?.independent,comparison,comparison?.trial]){
@@ -2584,6 +2609,7 @@ const autoCloud=(()=>{
     const title=e=>periodText(e.period)+' '+labels[e.source]+(e.id==='main'?'':' '+e.id+' '+(liveNames[e.id]||'筛选'));
     const current=e=>['main','optimized','composite'].includes(e.source);
     function included(e){
+       if(onlyD)return e.source==='optimized'&&e.id==='D';
        const v=scope.value;
        return v==='all'||(v==='current'&&current(e))||(v==='main'&&e.source==='main')||
           (v==='compare'&&!current(e))||v===e.id;
@@ -2891,7 +2917,7 @@ const autoCloud=(()=>{
     $('noticeMore').onclick=()=>{limit+=25;history()};
     $('entryDismiss').onclick=()=>{dismiss();stopVoice()};
     $('entryLocate').onclick=()=>{
-       if(shown.some(r=>r.events.some(e=>e.source==='optimized')))$('holdingChecks').open=true;
+       if(!onlyD&&shown.some(r=>r.events.some(e=>e.source==='optimized')))$('holdingChecks').open=true;
        const box=shown[0]?.events[0].source==='composite'?$('composite'):$('autoHoldings');
        dismiss();box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'});
     };
@@ -2916,7 +2942,7 @@ const autoCloud=(()=>{
     }
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
-    return {sample,expire,reset,background:()=>speaking||cfg.desktop};
+    return {sample,expire,reset,changeScope,background:()=>speaking||cfg.desktop};
  })();
  // 新版返回各自实时平仓侧报价。旧版缺失时只借用同一采样、同一方向的主仓报价。
  function holdingQuote(p,quoteOK){
@@ -2981,6 +3007,7 @@ const autoCloud=(()=>{
  });
  challenge.ontoggle=()=>{if(challenge.open)paint()};
  function showChallenge(missing,lag,quoteOK){
+    if(onlyD){challenge.hidden=true;return}
     const c=data?.challenge;
     const ready=s=>s&&[s.n,s.wins,s.filtered,s.busy,s.interrupted].every(n=>Number.isSafeInteger(n)&&n>=0)&&
        s.wins<=s.n&&[s.net,s.drawdown].every(Number.isFinite)&&(!s.n||Number.isFinite(s.mean))&&positionOK(s.position)&&
@@ -3178,11 +3205,13 @@ const autoCloud=(()=>{
     section.hidden=error||!data?.heartbeat||!periods.some(t=>liveLab(labBase(t)));
     if(section.hidden)return;
     const tuned=periods.every(t=>labBase(t)?.optimized);
-    text('groupTitle',tuned?'各策略自动模拟 · 优化验证':'各策略自动模拟');
-    text('groupHint',tuned?'每组独立模拟 0.01 手。点状态查看订单与跳过原因。同一成交合并提醒。':
+    text('groupTitle',onlyD?'D 策略 · 动态退出':tuned?'各策略自动模拟 · 优化验证':'各策略自动模拟');
+    text('groupHint',onlyD?'点周期查看 D 的成交和跳过原因。其他策略继续模拟，不显示也不提醒。':tuned?'每组独立模拟 0.01 手。点状态查看订单与跳过原因。同一成交合并提醒。':
        '各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。');
     let entered=0,held=0,ready=0;
     for(const {period,id,btn,status,result} of groupCells){
+       btn.parentElement.hidden=onlyD&&id!=='D';
+       if(btn.parentElement.hidden)continue;
        const group=liveLab(labBase(period))?.strategies.find(g=>g.id===id);
        btn.disabled=!group;
        if(!group){status.textContent='待接入';result.textContent='';btn.dataset.held='false';btn.removeAttribute('aria-label');continue}
@@ -3223,10 +3252,14 @@ const autoCloud=(()=>{
     const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
     showComposite(stale,quoteOK);
     showGroups(stale,quoteOK);
-    text('holdingCount',(stale?'上次记录':'主策略')+' · '+holdings.length+' 笔');
+    text('holdingCount',(onlyD?'D 策略':'主策略')+(stale?' · 上次记录':'')+' · '+holdings.length+' 笔');
     text('holdingTime','北京 '+quoteTime(active&&quoteOK?data.quoteTime:data.heartbeat)+(active&&quoteOK?' 报价':' 更新'));
-    if(!holdings.length)text('autoPosition',stale?'等待云端恢复，暂时无法确认当前持仓。':'1 分钟和 5 分钟主策略均无持仓。');
-    for(const h of holdings)holdingRow(list,h,quoteOK);
+    if(onlyD&&(stale||!periods.every(t=>liveLab(labBase(t))?.strategies.some(g=>g.id==='D')))){
+       text('holdingCount','D 策略 · 待核对');
+       text('autoPosition','等待云端更新，暂时无法确认 D 策略持仓。');
+    }else if(!holdings.length)text('autoPosition',stale?'等待云端恢复，暂时无法确认当前持仓。':
+       onlyD?'D 策略当前无持仓。':'1 分钟和 5 分钟主策略均无持仓。');
+    else for(const h of holdings)holdingRow(list,h,quoteOK);
     if(!extra.hidden){
        const prior=checks.filter(x=>!x.current).length;
        text('holdingCheckTitle','验证策略持仓 · '+checks.length+' 笔（'+(prior?'含切换前 '+prior+' 笔，':'')+'不计入主仓）');
@@ -3535,7 +3568,7 @@ const autoCloud=(()=>{
  };
  function compareVariants(base){
     const version=labVersion(),current=version>=3,tuned=version===4,c=activeLab();
-    $('strategySwitch').hidden=!liveLab(base);
+    $('strategySwitch').hidden=onlyD||!liveLab(base);
     for(const btn of labTabs){
        const id=Number(btn.dataset.lab);
        btn.hidden=id===4?!base?.optimized:id===3&&!base?.independent;
@@ -3543,7 +3576,8 @@ const autoCloud=(()=>{
        btn.setAttribute('aria-pressed',String(id===version));
     }
     $('independentRules').hidden=version!==3;
-    $('optimizedRules').hidden=$('variantSample').hidden=$('optimizedReplay').hidden=!tuned;
+    $('optimizedRules').hidden=$('optimizedReplay').hidden=onlyD||!tuned;
+    $('variantSample').hidden=!tuned;
     $('variantPast').hidden=$('variantRules').hidden=$('autoExtra').hidden=current;
     const ready=c&&Array.isArray(c.strategies)&&c.strategies.length===ids.length&&
       ids.every(id=>c.strategies.some(x=>x?.id===id&&[x.n,x.wins,x.net,x.drawdown].every(Number.isFinite)));
@@ -3551,7 +3585,7 @@ const autoCloud=(()=>{
     drawTrial(ready?c.trial:null);
     if(!ready){clearVariant();comparisonKey='';return}
     if(experiment&&(experiment.version!==version||experiment.period!==selected||experiment.start!==undefined&&experiment.start!==c.startedAt))clearVariant();
-    const variants=ids.map(id=>c.strategies.find(x=>x.id===id));
+    const variants=(onlyD?['D']:ids).map(id=>c.strategies.find(x=>x.id===id));
     if(experiment){
        const current=variants.find(x=>x.id===experiment.id);
        if(current.n!==experiment.n){
@@ -3563,14 +3597,16 @@ const autoCloud=(()=>{
     const key=selected+'|'+version+'|'+c.startedAt+'|'+JSON.stringify(variants.map(x=>[x.wins,x.n,x.net,x.drawdown,x.batchEnd,x.recent,x.previous,x.baseline]));
     if(key===comparisonKey)return;
     comparisonKey=key;
-    const title=tuned?'优化版与同期原版':current?(base.optimized?'原版累计':'五套独立策略'):liveLab(base)?'旧版记录':'五套策略验证';
+    const title=onlyD?'现版 D · 动态退出':tuned?'优化版与同期原版':current?(base.optimized?'原版累计':'五套独立策略'):liveLab(base)?'旧版记录':'五套策略验证';
     text('variantTitle',periodText(selected)+' · '+title);
     text('variantStart','北京 '+quoteTime(c.startedAt)+' 起');
-    const hint=tuned?'上行为优化版，下行为同期原版。两版分别模拟，只统计启用后新开并完整平仓的订单。净收益和回撤以美元计。':
+    const hint=onlyD?'每笔模拟 0.01 手，金额为美元。':tuned?'上行为优化版，下行为同期原版。两版分别模拟，只统计启用后新开并完整平仓的订单。净收益和回撤以美元计。':
        current?(base.optimized?'含优化版上线前的成交。原版继续模拟，仅作对照。':'每组独立开仓，成绩与主策略分开。'):
        liveLab(base)?'旧版仅结算已有持仓。':'';
     text('variantHint',hint+'点策略名称看明细。只计报价连续的模拟单，已扣点差。');
-    if(tuned){
+    if(onlyD){
+       text('variantSample','仅统计现版 D，不含手动模拟和 MT4 订单。每 5 笔复盘一次，短期成绩不代表未来表现。');
+    }else if(tuned){
        showOptimizedReplay();
        const incomplete=variants.filter(x=>x.n<5||!(x.baseline?.n>=5));
        const risk=selected===60?'历史回测中，优化版五组扣点差后均亏损。':
@@ -3578,13 +3614,13 @@ const autoCloud=(()=>{
        text('variantSample',risk+'仅作模拟验证，请勿直接跟单。'+
           (incomplete.length?'云端样本不足 · '+incomplete.map(x=>x.id).join('、')+' 尚未在两版各满 5 笔。':'每 5 笔仅作阶段复盘。'));
     }
-    strategyTable($('variantRows'),variants,false,tuned);
+    strategyTable($('variantRows'),variants,false,tuned&&!onlyD);
     const box=$('autoRecap');box.replaceChildren();
     const batchSize=5;
     const summary=m=>m.wins+' / '+batchSize+' 笔盈利（'+rate(m.wins,batchSize)+'） · 净额 '+signed(m.net);
     const complete=variants.filter(x=>x.recent?.n===batchSize&&x.batchEnd>0);
     const partial=variants.filter(x=>x.n%batchSize);
-    line(box,'strong','每 5 笔复盘'+(complete.length?' · '+quoteTime(c.reviewedAt)+' 更新':''));
+    line(box,'strong','每 5 笔复盘'+(complete.length?' · '+quoteTime(onlyD?complete[0].reviewedAt:c.reviewedAt)+' 更新':''));
     if(!variants.some(x=>x.n)){
        line(box,'div','等待云端首笔完整结果。每组独立累计，满 5 笔出首份总结。');
     }else{
@@ -3604,6 +3640,7 @@ const autoCloud=(()=>{
  }
  function renderBook(b){
     compareVariants(b.comparison);
+    if(onlyD)return;
     text('autoCount',String(b.count));
     text('autoWins',b.count?b.wins+' / '+b.count+(b.count>=30?' · '+pct(b.wins,b.count):''):'—');
     text('autoNet',b.count?signed(b.net):'—');
@@ -3696,9 +3733,11 @@ const autoCloud=(()=>{
           loading?'正在读取云端模拟结果…':'等待首次采样，不使用本机记录填充。');
        return;
     }
-    text('autoStamp','ScoreCM · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新':'从 '+quoteTime(data.startedAt).slice(0,11)+' 起累计')+
-       ' · 已跳过 '+b.skipped+' · 中断 '+b.interrupted);
-    $('autoComparing').hidden=!b.comparing;
+    const d=onlyD?liveLab(b.comparison)?.strategies.find(s=>s.id==='D'):null;
+    const counts=onlyD?(d?'已跳过 '+(d.filtered+d.busy)+' · 中断 '+d.interrupted:'等待 D 策略数据'):
+       '已跳过 '+b.skipped+' · 中断 '+b.interrupted;
+    text('autoStamp','ScoreCM · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新 · ':'')+counts);
+    $('autoComparing').hidden=onlyD||!b.comparing;
     const key=selected+'|'+updated;
     if(key!==lastRender){renderBook(b);lastRender=key}
     showVariant(quoteOK);
@@ -3748,6 +3787,31 @@ const autoCloud=(()=>{
     if(!panel.hidden)tick();
  };
  $('autoRefresh').onclick=request;
+ const views=[...$('strategyView').querySelectorAll('[data-view]')];
+ function showView(){
+    $('autoCloud').dataset.dOnly=String(onlyD);
+    $('entryScope').hidden=onlyD;
+    $('dReminder').hidden=!onlyD;
+    for(const btn of views)btn.setAttribute('aria-pressed',String((btn.dataset.view==='D')===onlyD));
+ }
+ function switchView(focus){
+    if(focus===onlyD)return;
+    onlyD=focus;showView();
+    entryAlerts.changeScope();
+    chosenLab=0;page=null;holdingKey=lastRender=comparisonKey='';
+    clearVariant();
+    if(data)readHoldings();
+    if(onlyD)chart.setGuides(null,null);
+    paper.paint();paint();
+ }
+ for(const btn of views)btn.onclick=()=>{
+    try{localStorage.setItem(viewKey,btn.dataset.view)}catch{}
+    switchView(btn.dataset.view==='D');
+ };
+ window.addEventListener('storage',event=>{
+    if(event.key===viewKey)switchView(event.newValue!=='all');
+ });
+ showView();
  tabs.forEach(tab=>tab.onclick=()=>{
     selected=Number(tab.dataset.autoPeriod);
     for(const el of tabs)el.setAttribute('aria-pressed',String(el===tab));
