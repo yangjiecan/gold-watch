@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=df8a50b284">
+<link rel="stylesheet" href="style.css?v=272085f50d">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -198,7 +198,7 @@
     <h3 id="groupTitle">各策略自动模拟</h3>
     <span id="groupActivity"></span>
    </div>
-   <p>各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。</p>
+   <p id="groupHint">各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。</p>
    <div id="groupGrid">
     <div class="groupLine groupHead"><span>策略</span><span>1 分钟</span><span>5 分钟</span></div>
    </div>
@@ -222,15 +222,35 @@
     <section id="autoStrategies" hidden aria-labelledby="variantTitle">
      <div class="autoBar" id="strategySwitch" hidden>
       <div class="autoTabs" role="group" aria-label="验证策略版本">
+       <button type="button" data-lab="4" aria-pressed="false" hidden>优化验证</button>
        <button type="button" data-lab="3" aria-pressed="true">独立验证</button>
        <button type="button" data-lab="1" aria-pressed="false">旧版记录</button>
       </div>
      </div>
      <div class="autoBar variantHeading"><h3 id="variantTitle">五套策略验证</h3><span id="variantStart"></span></div>
      <p id="variantHint"></p>
+     <p id="variantSample" hidden></p>
      <div id="variantRows" class="variantTable"></div>
      <div id="autoRecap"></div>
      <p id="autoExtra"></p>
+     <details id="optimizedReplay" hidden>
+      <summary>查看五组历史回测对照 · Exness</summary>
+      <p>2026 年 1 月 1 日至 12 月 10 日（UTC），按 2024、2025 年选定的规则回测。上行为优化版，下行为原版。历史结果与上方 ScoreCM 云端模拟分开统计。</p>
+      <div id="optimizedPastRows" class="variantTable"></div>
+      <p id="optimizedGaps"></p>
+      <p>采用 XAUUSDm 卖价 K 线，约每 2.5 秒取一次双边报价。每笔模拟 1 盎司，金额为美元，已计当时点差，未计佣金、隔夜费和额外滑点。回撤按已平仓净额计算。各组可能同时开仓。</p>
+     </details>
+     <details id="optimizedRules" hidden>
+      <summary>五套策略怎样筛选？何时移动止损？</summary>
+      <p>先核对 1 分钟和 5 分钟的方向，数据不足就等待。任一周期反向就跳过。5 分钟 C 组已有方向检查，额外筛选只在两个周期都反向时跳过。</p>
+      <p><b>A 直接突破</b>　最近两根沿突破方向的涨跌幅超过平均波幅的 1.5 倍就跳过。</p>
+      <p><b>B 趋势跟随</b>　1 分钟避开连续急涨急跌，5 分钟要求突破幅度至少达到平均波幅的一半。</p>
+      <p><b>C 回踩确认</b>　等首分钟回踩后收回。1 分钟组还会排除收盘太靠近高点或低点的追价信号。</p>
+      <p><b>D 动态退出</b>　连续两根同向时，排除推进太快或收盘回吐过多的信号。</p>
+      <p><b>E 假突破反转</b>　要求价格回到原区间足够深，且蜡烛实体与反转方向一致。5 分钟组也跳过幅度过大的反转。</p>
+      <p><b>浮盈保护</b>　以开仓价到初始止损的距离为 1R。B 组浮盈达 0.75R 后，止损跟随最高浮盈，留出 0.5R。D 组达 0.65R 后留出 0.45R。止损只收紧，止盈不变。A、C、E 保留原止盈止损。</p>
+      <p>两版都按相同报价独立模拟，每组最多持有 0.01 手。已计点差，未计佣金、隔夜费或额外滑点。切换前的持仓沿用原规则退出，结果只计入「原版累计」。</p>
+     </details>
      <details id="independentRules" hidden>
       <summary>这五套策略什么时候开仓？</summary>
       <p><b>A 直接突破</b>　色块收盘后核价，不等下一分钟回踩。</p>
@@ -471,5 +491,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=77d5869d74"></script>
+<script src="app.js?v=ff320f7219"></script>
 </body></html>
