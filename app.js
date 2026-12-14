@@ -3164,6 +3164,118 @@ const autoCloud=(()=>{
  }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
+ // 只缓存现版 1 分钟 D 的 24 个小时合计。按开仓时间归组，金额用万分之一美元累加。
+ const hourlyD=(()=>{
+    const cacheKey='gold-d-60-v4-hours-1';
+    const hour=t=>Math.floor((t+28800)/3600)%24;
+    const empty=()=>({n:0,wins:0,losses:0,gain:0,loss:0});
+    const sum=rows=>rows.reduce((out,r)=>{
+       for(const k of Object.keys(out))out[k]+=r[k];
+       return out;
+    },empty());
+    const matches=(t,d)=>t.n===d.n&&t.wins===d.wins&&t.gain+t.loss===Math.round(d.net*10000);
+    let book=null,busy=false,retryAt=0,rendered='';
+    try{
+       const saved=JSON.parse(localStorage.getItem(cacheKey));
+       if(saved?.rows?.length===24&&saved.rows.every(r=>r&&Object.keys(empty()).every(k=>Number.isSafeInteger(r[k]))&&
+          r.n>=r.wins+r.losses&&r.wins>=0&&r.losses>=0&&r.gain>=0&&r.loss<=0)){
+          book={since:saved.since,rows:saved.rows,total:sum(saved.rows)};
+       }
+    }catch{}
+    async function collect(since,d){
+       const previous=book?.since===since&&book.total.n<d.n?book:null;
+       const rows=previous?previous.rows.map(r=>({...r})):Array.from({length:24},empty);
+       const known=previous?.total.n??0;
+       // before 是排他的成交序号，固定本次摘要的上界，翻页时有新成交也不会重复。
+       let end=d.n,latest=Infinity;
+       while(end>known){
+          const url=new URL('history',endpoint);
+          url.search=new URLSearchParams({period:'60',strategy:'D',version:'4',before:String(end+1)});
+          const res=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+          if(!res.ok)throw Error();
+          const page=await res.json();
+          if(page.period!==60||page.strategy!=='D'||page.version!==4||!Array.isArray(page.details)||
+             page.details.length!==Math.min(30,end)||page.before!==(end>30?end-29:null))throw Error();
+          for(const r of page.details){
+             if(end===known)break;
+             if(!Number.isSafeInteger(r.start)||r.start<since-13||r.start>=latest||
+                !Number.isSafeInteger(r.finished)||r.finished<r.start||!Number.isFinite(r.net))throw Error();
+             latest=r.start;
+             const h=rows[hour(r.start)],net=Math.round(r.net*10000);
+             h.n++;
+             if(net>0){h.wins++;h.gain+=net}
+             if(net<0){h.losses++;h.loss+=net}
+             end--;
+          }
+       }
+       const total=sum(rows);
+       if(!matches(total,d)){book=null;throw Error()}
+       book={since,rows,total};
+       try{localStorage.setItem(cacheKey,JSON.stringify({since,rows}))}catch{}
+    }
+    const mean=(amount,n)=>n?signed(amount/10000/n):'—';
+    function render(d){
+       const open=d.position?hour(d.position.start):-1;
+       const all=$('dhAll').checked,now=hour(data.heartbeat);
+       text('dhRange','北京 '+stamp(book.since).slice(0,16)+' 至 '+dateTime(data.heartbeat).slice(0,11)+' · 美元');
+       const key=[book.since,d.n,d.wins,d.net,open,d.interrupted,all,now].join('/');
+       if(rendered===key)return;
+       rendered=key;
+       const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
+       text('dhCount',(t.n+Number(open>=0))+' 笔');
+       text('dhWinRate',rate(t.wins,t.n));
+       text('dhGain',mean(t.gain,t.wins));
+       text('dhLoss',mean(t.loss,t.losses));
+       const bars=$('dhBars'),body=$('dhRows');
+       bars.replaceChildren();body.replaceChildren();
+       book.rows.forEach((r,i)=>{
+          const count=counts[i],size=count/max*100+'%';
+          const bar=line(bars,'i','',count?'':'dhZero');
+          bar.style.height=size;bar.title=pad(i)+' 时 · '+count+' 笔';
+          if(!count&&!all)return;
+          const tr=line(body,'tr','');
+          if(i===now)tr.className='dhNow';
+          const title=line(tr,'th',pad(i)+':00');
+          title.scope='row';line(title,'span','–'+pad(i)+':59');
+          const qty=line(tr,'td','');
+          line(qty,'i','').style.setProperty('--share',size);
+          line(qty,'b',String(count));
+          const win=line(tr,'td',rate(r.wins,r.n));
+          if(r.n)line(win,'small',' '+r.wins+'/'+r.n);
+          line(tr,'td',mean(r.gain,r.wins),r.wins?'up':'');
+          line(tr,'td',mean(r.loss,r.losses),r.losses?'down':'');
+       });
+       if(!body.childElementCount)line(line(body,'tr',''),'td','暂无模拟下单','dhEmpty').colSpan=5;
+       text('dhNote','按开仓小时跨日汇总。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。平均盈利、平均亏损分别只算盈利单和亏损单。'+
+          (open>=0?' '+pad(open)+' 时有 1 笔持仓，仅计下单数。':'')+
+          (d.interrupted?' 另有 '+d.interrupted+' 笔中断，缺少开仓时间，未归入时段。':''));
+    }
+    function status(message){
+       $('dhStatus').hidden=!message;
+       $('dhTotals').hidden=$('dhDetail').hidden=$('dhBars').hidden=!!message;
+       text('dhStatus',message);
+    }
+    function show(unavailable){
+       const since=labBase()?.optimized?.startedAt,d=activeD();
+       if(unavailable||!Number.isSafeInteger(since)||!Number.isSafeInteger(d?.n)||d.n<0||
+          !Number.isSafeInteger(d.wins)||!Number.isFinite(d.net)){
+          status('等待云端数据更新');return;
+       }
+       if(book?.since===since&&matches(book.total,d)){
+          status('');render(d);return;
+       }
+       if(Date.now()<retryAt){status('明细暂未核对完成，稍后自动重试');return}
+       status('正在同步模拟成交…');
+       if(busy||document.hidden||$('autoHoldings').hidden)return;
+       busy=true;
+       collect(since,d).catch(()=>{retryAt=Date.now()+15000}).finally(()=>{
+          busy=false;rendered='';
+          if(!$('autoHoldings').hidden)paint();
+       });
+    }
+    $('dhAll').onchange=paint;
+    return {show,retry(){retryAt=0}};
+ })();
  const brief=m=>m?.n?m.wins+' / '+m.n+' 笔盈利，净额 '+signed(m.net):'暂无完整样本';
  // independent-replay.mjs compare 2026 的固定回放，只供展示。先原版后优化版。
  // 各列依次为完整平仓、盈利笔数、净额、已平仓最大回撤、中断、未平仓。
@@ -3284,7 +3396,7 @@ const autoCloud=(()=>{
        line(r,'b','差额 '+signed(diff),tone(diff));
     }
     line(positions,'p','只比较届时尚未平仓且有报价的订单，按同一平仓价核算，不重算止盈止损。各行样本可能不同。');
-    line(positions,'strong','按开仓时段 · 北京时间');
+    line(positions,'strong','按开仓时段 · 北京时间 · 最近 '+study.n+' 笔已平仓');
     const grid=line(positions,'div','','studyHours');
     for(const h of study.hours){
        const cell=line(grid,'div','');
@@ -3618,6 +3730,7 @@ const autoCloud=(()=>{
     $('autoRefresh').disabled=loading;
     entryAlerts.expire();
     showHoldings(missing,lag,quoteOK);
+    hourlyD.show(error||missing||lag||(hasPositions()&&!quoteOK));
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
     $('autoFigures').hidden=!b||missing||error;
@@ -3679,7 +3792,7 @@ const autoCloud=(()=>{
     for(const {btn,period,id} of groupCells)btn.setAttribute('aria-expanded',String(!panel.hidden&&experiment?.version===liveVersion(labBase())&&period===selected&&id===experiment.id));
     if(!panel.hidden)tick();
  };
- $('autoRefresh').onclick=request;
+ $('autoRefresh').onclick=()=>{hourlyD.retry();request()};
  return {tick};
 })();
 

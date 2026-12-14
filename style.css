@@ -688,6 +688,71 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  #autoPosition .holdingSide{font-size:16px;padding:2px 6px}
  #autoPosition .holdingPnl b{font-size:22px}
 }
+#dHours{--accent:#966212;--bar:#d0a152;--track:#eef1f3;--current:#fcf6e9;margin-top:11px;border-top:1px solid var(--border);font-size:13px;color:var(--ink)}
+#autoHoldings[data-state=active] #dHours{--accent:#ffdb91;--bar:#ecc271;--track:#ffffff18;--current:#ffda9012}
+#dHours summary,.dhTitle,.dhAction,#dhTotals,#dhTotals span,.dhTools,.dhTools label{display:flex;align-items:center}
+#dHours summary{padding-top:11px;gap:20px;cursor:pointer;list-style:none}
+#dHours summary::-webkit-details-marker{display:none}
+.dhTitle{font-size:14px;font-weight:650;gap:15px;white-space:nowrap}
+#dhBars{display:flex;align-items:end;gap:2px;height:24px}
+#dhBars i{width:4px;background:var(--bar);border-radius:2px;min-height:2px}
+#dhBars .dhZero{background:var(--sub);opacity:.4}
+#dhStatus,.dhTools,#dhNote,#dhTotals{color:var(--sub)}
+#dhTotals{flex:1;justify-content:space-evenly;gap:14px}
+#dhTotals span{gap:9px;white-space:nowrap}
+#dhTotals b{font-size:17px;line-height:1.35;color:var(--ink)}
+.dhAction{gap:9px;margin-left:auto;color:var(--accent);font-weight:600;white-space:nowrap}
+.dhAction::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translate(-2px,-2px) rotate(45deg)}
+#dHours[open] .dhAction::after{transform:translate(-2px,2px) rotate(225deg)}
+#dHours[open] .dhAction span:first-child,#dHours:not([open]) .dhAction span:last-child{display:none}
+.dhTools{flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px;padding:13px 0 9px}
+.dhTools label{gap:5px;color:var(--ink);cursor:pointer;min-height:26px}
+.dhTools input{margin:0;accent-color:var(--accent)}
+#dHours table{table-layout:fixed}
+#dHours :is(th,td){background:none;color:inherit;padding:8px 12px;width:20%;text-align:right;font-size:13px;border-color:var(--border);white-space:normal;overflow-wrap:anywhere}
+#dHours th:first-child{text-align:left}
+#dHours thead th{color:var(--sub);font-size:12px;background:var(--track);font-weight:500}
+#dHours tbody tr{cursor:default}
+#dHours tbody tr:hover{background:var(--track)}
+#dHours tr.dhNow{background:var(--current);box-shadow:inset 3px 0 var(--bar)}
+#dHours .dhNow th{color:var(--accent);font-weight:700}
+#dHours td i{display:inline-block;vertical-align:middle;width:70%;height:6px;background:linear-gradient(to right,var(--bar) var(--share),var(--track) var(--share));border-radius:4px}
+#dHours td b,#dHours td small{display:inline-block;min-width:28%;font-weight:500}
+#dHours td small{font-size:12px;color:var(--sub);margin-left:6px}
+#dHours td.dhEmpty{text-align:center;padding:20px;color:var(--sub)}
+#dhNote{font-size:12px;line-height:1.65;margin:9px 0 0}
+@container (max-width:1000px){
+ #dhBars{display:none}
+ #dHours summary{gap:12px}
+ #dhTotals span{gap:5px}
+ #dhTotals b{font-size:15px}
+ #dHours td i{width:54%}
+ #dHours td b{min-width:42%}
+}
+@container (max-width:770px){
+ #dHours summary{display:grid;grid-template-columns:1fr auto;gap:8px}
+ .dhAction{grid-area:1/2}
+ #dhTotals,#dhStatus{grid-column:1/-1}
+ #dhTotals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:12px}
+ #dhTotals span{display:block;white-space:normal}
+ #dhTotals b{display:block;margin-top:3px;overflow-wrap:anywhere}
+ #dHours :is(th,td){padding:7px 3px}
+ #dHours td i,#dHours tbody th span{display:none}
+ #dHours td small{margin:0;display:block;font-size:11px}
+ #dHours tr.dhNow{box-shadow:none}
+}
+@container (max-width:450px){
+ #dHours :is(th,td){font-size:12px;padding:6px 1px}
+ #dHours :is(th,td):first-child{width:19%}
+ #dHours :is(th,td):nth-child(2){width:16%}
+ #dHours :is(th,td):nth-child(3){width:20%}
+ #dHours :is(th,td):nth-child(n+4){width:22.5%}
+ #dhTotals span:nth-child(n+3){text-align:right}
+ #dhTotals b{font-size:14px}
+}
+@container (max-width:310px){
+ #dHours thead th{font-size:11px}
+}
 #autoPanel .autoCheck{margin-top:15px;color:var(--ink)}
 #autoPolicy{color:#41607b;background:#eff4f8}
 #autoCompare>div{display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr;gap:4px;border-bottom:1px solid var(--border);text-align:right;padding:6px 0;font-size:12px;overflow-wrap:anywhere}
