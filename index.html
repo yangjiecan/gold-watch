@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=a4a41da3cd">
+<link rel="stylesheet" href="style.css?v=924ed3a639">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -42,20 +42,29 @@
  <div id="autoPosition"></div>
  <details id="dHours">
   <summary>
-   <span class="dhTitle">昨日分时统计 <span id="dhBars" aria-hidden="true"></span></span>
+   <span class="dhTitle"><span id="dhTitleText">今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
    <span id="dhStatus" role="status">正在读取模拟成交…</span>
    <span id="dhTotals" hidden>
-    <span>昨日下单<b id="dhCount">—</b></span>
+    <span>下单<b id="dhCount">—</b></span>
+    <span>赢了<b id="dhWins">—</b></span>
     <span>胜率<b id="dhWinRate">—</b></span>
    </span>
    <span class="dhAction"><span>查看各小时</span><span>收起时段</span></span>
   </summary>
-  <div id="dhDetail" hidden>
-   <div class="dhTools">
-    <span id="dhRange"></span>
-    <label><input type="checkbox" id="dhAll">显示全部 24 小时</label>
+  <div class="dhTools">
+   <div id="dhPeriod" role="group" aria-label="按北京开仓日筛选">
+    <button type="button" data-dh-days="1" aria-pressed="true">今天</button>
+    <button type="button" data-dh-days="-1" aria-pressed="false">昨天</button>
+    <button type="button" data-dh-days="7" aria-pressed="false">近 7 天</button>
+    <button type="button" data-dh-days="30" aria-pressed="false">近 30 天</button>
    </div>
-   <ul id="dhRows" aria-label="1 分钟 D 策略昨日各时段下单数和胜率"></ul>
+   <label class="dhFilter">近<input type="number" min="1" step="1" inputmode="numeric" id="dhDays" placeholder="自定" aria-label="自定最近天数">天</label>
+   <label class="dhFilter">指定日期<input type="date" id="dhDate" aria-label="指定开仓日期（北京时间）" min="1970-01-01"></label>
+   <label class="dhToggle"><input type="checkbox" id="dhAll">显示全部 24 小时</label>
+  </div>
+  <div id="dhDetail" hidden>
+   <p id="dhRange"></p>
+   <ul id="dhRows" aria-label="1 分钟 D 策略各时段下单笔数、盈利笔数和胜率"></ul>
    <p id="dhNote"></p>
   </div>
  </details>
@@ -590,5 +599,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=815e1d3f94"></script>
+<script src="app.js?v=a305933716"></script>
 </body></html>

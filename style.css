@@ -697,31 +697,45 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #dhBars{display:flex;align-items:end;gap:2px;height:24px}
 #dhBars i{width:4px;background:var(--bar);border-radius:2px;min-height:2px}
 #dhBars .dhZero{background:var(--sub);opacity:.4}
-#dhStatus,.dhTools,#dhNote,#dhTotals{color:var(--sub)}
+#dhStatus,.dhTools,#dhNote,#dhTotals,#dhRange{color:var(--sub)}
 #dhTotals{gap:clamp(18px,3vw,44px);margin-left:clamp(0px,2vw,30px)}
 #dhTotals span{gap:9px;white-space:nowrap}
-#dhTotals b{font-size:17px;line-height:1.35;color:var(--ink)}
+#dhTotals b{font-size:20px;line-height:1.35;color:var(--ink)}
+#dhTotals #dhWins{color:var(--green)}
+#dhTotals #dhWinRate{font-size:15px;font-weight:600}
 .dhAction{gap:9px;margin-left:auto;color:var(--accent);font-weight:600;white-space:nowrap}
 .dhAction::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translate(-2px,-2px) rotate(45deg)}
 #dHours[open] .dhAction::after{transform:translate(-2px,2px) rotate(225deg)}
 #dHours[open] .dhAction span:first-child,#dHours:not([open]) .dhAction span:last-child{display:none}
-.dhTools{flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px;padding:13px 0 9px}
-.dhTools label{gap:5px;color:var(--ink);cursor:pointer;min-height:26px}
-.dhTools input{margin:0;accent-color:var(--accent)}
+.dhTools{flex-wrap:wrap;gap:7px 12px;font-size:12px;padding:13px 0 8px}
+.dhTools label{gap:5px;white-space:nowrap;cursor:pointer;min-height:28px}
+.dhTools input{margin:0;accent-color:var(--accent);min-width:0}
+.dhTools .dhToggle{margin-left:auto}
+#dhPeriod{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--track)}
+#dhPeriod button{padding:5px 10px;border-radius:6px;font-weight:550}
+#dhPeriod [aria-pressed=true]{background:var(--ink);color:#fff}
+#autoHoldings[data-state=active] #dhPeriod [aria-pressed=true]{background:var(--bar);color:#192530}
+.dhFilter input{padding:5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink);height:34px}
+#autoHoldings[data-state=active] .dhFilter input{color-scheme:dark}
+#dhDays{width:68px;text-align:center}
+#dhDate{width:128px}
+#dhRange{font-size:12px;margin:0 0 9px}
 #dhRows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:0}
 #dhRows .dhCard{container-type:inline-size;min-width:0;padding:13px 16px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
 #dhRows .dhHead,#dhRows .dhStats,#dhRows .dhRate{display:flex;align-items:center;justify-content:space-between;gap:5px}
 #dhRows .dhHead strong{font-size:14px;font-weight:650}
-#dhRows .dhQty{background:var(--badge);color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:6px}
-#dhRows .dhStats{align-items:baseline;margin:10px 0 8px;font-size:12px;color:var(--sub)}
-#dhRows .dhRate{align-items:baseline}
-#dhRows .dhRate b{color:var(--ink);font-size:23px;line-height:1.25;letter-spacing:-.4px}
-#dhRows .dhOutcome{text-align:right}
-#dhRows .dhTrack{height:4px;background:var(--track);border-radius:4px;overflow:hidden}
+#dhRows .dhStats{justify-content:flex-start;align-items:baseline;gap:14px;margin:8px 0;font-size:13px;color:var(--sub);flex-wrap:wrap}
+#dhRows .dhStats span{white-space:nowrap}
+#dhRows .dhStats b{font-size:23px;line-height:1.25;color:var(--ink)}
+#dhRows .dhWon{border-left:1px solid var(--border);padding-left:14px}
+#dhRows .dhWon b{color:var(--green)}
+#dhRows .dhOutcome,#dhRows .dhRate{color:var(--sub);font-size:12px;text-align:right}
+#dhRows .dhHead strong{white-space:nowrap}
+#dhRows .dhRate b{font-weight:600}
+#dhRows .dhTrack{flex:1;height:4px;background:var(--track);border-radius:4px;overflow:hidden;margin-right:4px}
 #dhRows .dhTrack i{display:block;height:100%;border-radius:inherit;background:var(--green)}
 #dhRows .dhQuiet{border-style:dashed;background:none}
-#dhRows .dhQuiet :is(.dhHead strong,.dhQty,.dhRate b){color:var(--sub)}
-#dhRows .dhQuiet .dhQty{background:var(--track)}
+#dhRows .dhQuiet :is(.dhHead strong,.dhStats b,.dhRate b){color:var(--sub)}
 #dhRows .dhEmpty{grid-column:1/-1;text-align:center;padding:20px;color:var(--sub);background:var(--surface);border-radius:10px}
 #dhNote{font-size:12px;line-height:1.65;margin:10px 0 0}
 @container (min-width:950px){
@@ -730,32 +744,45 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 @container (min-width:1350px){
  #dhRows:has(> :nth-child(10)){grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@container (max-width:760px){
+@container (max-width:900px){
  #dhBars{display:none}
  #dHours summary{gap:12px}
  #dhTotals{gap:16px;margin:0}
  #dhTotals span{gap:5px}
- #dhTotals b{font-size:15px}
+ #dhTotals b{font-size:18px}
+}
+@container (max-width:760px){
  #dhRows{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  #dhRows .dhCard{padding:11px 12px}
 }
-@container (max-width:480px){
+@container (max-width:640px){
  #dHours summary{display:grid;grid-template-columns:1fr auto;gap:8px}
  .dhAction{grid-area:1/2}
  #dhTotals,#dhStatus{grid-column:1/-1}
- #dhTotals{gap:24px}
- .dhTools{font-size:11px;gap:2px 6px;padding:8px 0}
+ #dhTotals{gap:6px 14px;flex-wrap:wrap;font-size:12px}
+ #dhTotals #dhWinRate{font-size:13px}
+ #dhPeriod{width:100%}
+ #dhPeriod button{padding-inline:3px;flex:1}
+ .dhTools{font-size:12px;gap:6px 10px;padding:8px 0}
+ #dhDays{width:56px}
+ #dhDate{width:121px}
  #dhRows .dhCard{padding:10px;border-radius:10px}
+}
+@container (max-width:420px){
+ .dhTools .dhToggle{margin-left:0}
+ .dhFilter:has(#dhDate){margin-left:auto}
 }
 @container (max-width:190px){
  #dhRows .dhHead strong{font-size:12px}
- #dhRows .dhQty{padding:2px 5px;font-size:11px}
- #dhRows .dhRate b{font-size:19px}
- #dhRows .dhStats{font-size:11px}
+ #dhRows .dhStats{gap:4px 8px;font-size:12px;justify-content:space-between}
+ #dhRows .dhWon{border:0;padding:0}
+ #dhRows .dhStats b{font-size:19px}
+ #dhRows .dhRate,#dhRows .dhOutcome{font-size:11px}
 }
 @container (max-width:154px){
- #dhRows .dhHead,#dhRows .dhStats{flex-direction:column;align-items:flex-start;gap:4px}
- #dhRows .dhStats{margin:8px 0 6px}
+ #dhRows .dhStats{font-size:11px}
+ #dhRows .dhStats b{font-size:17px}
+ #dhRows .dhHead{flex-wrap:wrap;gap:3px}
 }
 #autoPanel .autoCheck{margin-top:15px;color:var(--ink)}
 #autoPolicy{color:#41607b;background:#eff4f8}

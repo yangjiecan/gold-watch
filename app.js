@@ -3164,28 +3164,51 @@ const autoCloud=(()=>{
  }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
- // 只汇总现版 1 分钟 D 昨日开仓的订单，按北京时间划分自然日。
+ // 只汇总现版 1 分钟 D，按北京开仓自然日筛选。同一时段跨天合并。
  const hourlyD=(()=>{
     const day=86400;
-    const yesterday=(t,today)=>t>=today-day&&t<today;
+    const date=t=>stamp(t).slice(0,10);
     const hour=t=>Math.floor((t+28800)/3600)%24;
     const empty=()=>({n:0,wins:0,losses:0});
     const sum=rows=>rows.reduce((out,r)=>{
        for(const k of Object.keys(out))out[k]+=r[k];
        return out;
     },empty());
-    let book=null,busy=false,retryAt=0,rendered='';
-    async function collect(since,today,d,previous){
+    const presets=$('dhPeriod'),days=$('dhDays'),picked=$('dhDate');
+    let span=1,fixed=null,book=null,flight=null,retryAt=0,rendered='';
+    function select(n,at=null){
+       span=n;fixed=at;
+       for(const b of presets.children)b.setAttribute('aria-pressed',String(at===null&&Number(b.dataset.dhDays)===span));
+       if(at===null)picked.value='';
+       if(at!==null||[1,-1,7,30].includes(n))days.value='';
+       const title=at!==null?date(at):n===1?'今日':n===-1?'昨日':'近 '+n+' 天';
+       text('dhTitleText',title+'分时统计');
+       flight=null;retryAt=0;rendered='';
+       paint();
+    }
+    presets.onclick=e=>{
+       const b=e.target.closest('[data-dh-days]');
+       if(b)select(Number(b.dataset.dhDays));
+    };
+    days.onchange=()=>{
+       if(days.reportValidity())select(days.valueAsNumber||1);
+    };
+    picked.onchange=()=>{
+       if(picked.reportValidity())select(1,picked.value?picked.valueAsNumber/1000-28800:null);
+    };
+    async function collect(range,d,previous){
+       const {since,from,until}=range;
        const rows=previous?previous.rows.map(r=>({...r})):Array.from({length:24},empty);
        const known=previous?.through??0;
        // before 是排他的成交序号，固定本次摘要的上界，翻页时有新成交也不会重复。
        let end=d.n,latest=Infinity;
-       pages:while(end>known){
+       pages:while(end>known&&until>since-13){
           const url=new URL('history',endpoint);
           url.search=new URLSearchParams({period:'60',strategy:'D',version:'4',before:String(end+1)});
           const res=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
           if(!res.ok)throw Error();
           const page=await res.json();
+          if(flight!==range)return;
           if(page.period!==60||page.strategy!=='D'||page.version!==4||!Array.isArray(page.details)||
              page.details.length!==Math.min(30,end)||page.before!==(end>30?end-29:null))throw Error();
           for(const r of page.details){
@@ -3194,8 +3217,8 @@ const autoCloud=(()=>{
                 !Number.isSafeInteger(r.finished)||r.finished<r.start||!Number.isFinite(r.net))throw Error();
              latest=r.start;
              end--;
-             if(r.start<today-day)break pages;
-             if(r.start>=today)continue;
+             if(r.start<from)break pages;
+             if(r.start>=until)continue;
              const h=rows[hour(r.start)],net=Math.round(r.net*10000);
              if(![1,-1].includes(r.side)||!Number.isFinite(r.entry)||!Number.isFinite(r.exit)||
                 Math.abs((r.exit-r.entry)*r.side*10000-net)>.501)throw Error();
@@ -3204,33 +3227,39 @@ const autoCloud=(()=>{
              if(net<0)h.losses++;
           }
        }
-       book={since,today,through:d.n,rows,total:sum(rows)};
+       book={...range,through:d.n,rows,total:sum(rows)};
     }
     function hourCard(list,i,r,count){
        const card=line(list,'li','',count?'dhCard':'dhCard dhQuiet');
        const head=line(card,'div','','dhHead');
        line(head,'strong',pad(i)+':00–'+pad(i)+':59');
-       line(head,'span','下单 '+count+' 笔','dhQty');
-       const stats=line(card,'div','','dhStats');
-       const win=line(stats,'span','','dhRate');
-       line(win,'b',rate(r.wins,r.n));
-       line(win,'span','胜率');
        const flat=r.n-r.wins-r.losses;
-       const outcome=r.n?r.wins+' 胜 '+r.losses+' 负'+(flat?' '+flat+' 平':''):count?'待平仓':'暂无下单';
-       line(stats,'span',outcome,'dhOutcome');
-       const track=line(card,'div','','dhTrack');
+       const outcome=!count?'暂无下单':!r.n?'待平仓':r.losses+' 负'+(flat?' '+flat+' 平':'')+(count>r.n?' · 持仓中':'');
+       line(head,'span',outcome,'dhOutcome');
+       const stats=line(card,'div','','dhStats');
+       for(const [label,value,cls] of [['下单',count,'dhQty'],['赢了',r.wins,'dhWon']]){
+          const item=line(stats,'span',label+' ',cls);
+          line(item,'b',String(value));
+          item.append(' 笔');
+       }
+       const result=line(card,'div','','dhRate');
+       const track=line(result,'div','','dhTrack');
        track.setAttribute('aria-hidden','true');
        line(track,'i','').style.width=(r.n?r.wins/r.n*100:0)+'%';
+       result.append('胜率 ');
+       line(result,'b',rate(r.wins,r.n));
     }
     function render(d){
-       const open=yesterday(d.position?.start,book.today)?hour(d.position.start):-1;
+       const {from,until}=book,start=d.position?.start;
+       const open=start>=from&&start<until?hour(start):-1;
        const all=$('dhAll').checked;
-       const key=[book.since,book.today,book.through,open,all,d.interrupted].join('/');
+       const key=[book.since,from,until,book.through,open,all,d.interrupted].join('/');
        if(rendered===key)return;
        rendered=key;
-       text('dhRange',stamp(book.today-day).slice(0,10)+' · 北京时间');
+       text('dhRange',date(from)+(until-from>day?' 至 '+date(until-day):'')+' · 北京时间');
        const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
        text('dhCount',(t.n+Number(open>=0))+' 笔');
+       text('dhWins',t.wins+' 笔');
        text('dhWinRate',rate(t.wins,t.n));
        const bars=$('dhBars'),body=$('dhRows');
        bars.replaceChildren();body.replaceChildren();
@@ -3240,8 +3269,8 @@ const autoCloud=(()=>{
           bar.style.height=size;bar.title=pad(i)+' 时 · '+count+' 笔';
           if(count||all)hourCard(body,i,r,count);
        });
-       if(!body.childElementCount)line(body,'li','昨日暂无模拟下单','dhEmpty');
-       text('dhNote','按昨日开仓时间分组。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。'+
+       if(!body.childElementCount)line(body,'li','所选日期暂无模拟下单','dhEmpty');
+       text('dhNote','按开仓时间分组。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。'+
           (open>=0?' '+pad(open)+' 时有 1 笔持仓，仅计下单数。':'')+
           (d.interrupted?' 中断记录缺少开仓时间，不计入统计。':''));
     }
@@ -3257,16 +3286,24 @@ const autoCloud=(()=>{
           status('等待云端数据更新');return;
        }
        const today=Math.floor((data.heartbeat+28800)/day)*day-28800;
-       const previous=book?.since===since&&book.today===today&&book.through<=d.n?book:null;
+       if(picked.max!==date(today)){
+          picked.max=date(today);
+          days.max=String((today+28800)/day+1);
+       }
+       const until=fixed!==null?fixed+day:span===-1?today:today+day;
+       const from=until-Math.abs(span)*day;
+       const previous=book?.since===since&&book.from===from&&book.until===until&&book.through<=d.n?book:null;
+       if(flight&&(flight.since!==since||flight.from!==from||flight.until!==until))flight=null;
        if(previous?.through===d.n){
           status('');render(d);return;
        }
        if(Date.now()<retryAt){status('明细暂未核对完成，稍后自动重试');return}
        status('正在同步模拟成交…');
-       if(busy||document.hidden||$('autoHoldings').hidden)return;
-       busy=true;
-       collect(since,today,d,previous).catch(()=>{retryAt=Date.now()+15000}).finally(()=>{
-          busy=false;rendered='';
+       if(flight||document.hidden||$('autoHoldings').hidden)return;
+       const range=flight={since,from,until};
+       collect(range,d,previous).catch(()=>{if(flight===range)retryAt=Date.now()+15000}).finally(()=>{
+          if(flight!==range)return;
+          flight=null;rendered='';
           if(!$('autoHoldings').hidden)paint();
        });
     }
