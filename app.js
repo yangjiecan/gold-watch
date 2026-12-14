@@ -2377,16 +2377,35 @@ const autoCloud=(()=>{
           '新模拟单会弹窗提醒。点「开启语音」可同时播报方向、开仓价和手数。');
     }
     function stopVoice(){
-       if(utterance){utterance=null;window.speechSynthesis.cancel()}
+       if(utterance){utterance=null;window.speechSynthesis.cancel();controls()}
     }
-    function speak(message){
-       const failed=()=>{utterance=null;note('语音未能播放，请点「试听」检查语音权限。开仓弹窗仍有效。',true);chime()};
+    function speak(message,preview=false){
+       let timer;
+       const failed=()=>{
+          clearTimeout(timer);stopVoice();
+          note('语音未启动，已尝试提示音。请检查网站声音权限和中文语音，再点「试听」。',true);
+          chime();
+       };
        try{
           stopVoice();
           const u=new SpeechSynthesisUtterance(message);
+          const voices=window.speechSynthesis.getVoices?.()||[];
+          const local=voices.find(v=>v.localService&&/^zh[-_]CN/i.test(v.lang));
+          if(local)u.voice=local;
           u.lang='zh-CN';u.rate=1.05;utterance=u;
-          u.onend=()=>{if(utterance===u)utterance=null};
+          u.onstart=()=>{
+             clearTimeout(timer);
+             if(utterance===u)note(preview?'正在试听中文开仓提醒…':'正在播报模拟开仓…');
+          };
+          u.onend=()=>{
+             clearTimeout(timer);
+             if(utterance!==u)return;
+             utterance=null;
+             if(preview)note('浏览器已完成试听。若没有听到，请检查标签页和设备音量。');
+             else controls();
+          };
           u.onerror=()=>{if(utterance===u)failed()};
+          timer=setTimeout(()=>{if(utterance===u)failed()},5500);
           window.speechSynthesis.speak(u);
        }catch{failed()}
     }
@@ -2397,7 +2416,7 @@ const autoCloud=(()=>{
        speaking=!speaking;storage.set('voice',speaking?'1':'0');controls();
        if(speaking)speak('模拟开仓语音提醒已开启。');else stopVoice();
     };
-    $('entryTest').onclick=()=>{controls();speak('这是模拟开仓语音试听。没有新订单。')};
+    $('entryTest').onclick=()=>{controls();speak('这是模拟开仓语音试听。没有新订单。',true)};
     scope.onchange=()=>{storage.set('scope',scope.value);dismiss();stopVoice()};
     $('entryDismiss').onclick=()=>{dismiss();stopVoice()};
     $('entryLocate').onclick=()=>{
