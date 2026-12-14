@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=03bc01a383">
+<link rel="stylesheet" href="style.css?v=34629a09a7">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -183,6 +183,16 @@
     <div id="holdingCheckList"></div>
    </details>
   </section>
+  <section id="autoGroups" hidden aria-labelledby="groupTitle">
+   <div class="autoBar">
+    <h3 id="groupTitle">各策略自动模拟</h3>
+    <span id="groupActivity"></span>
+   </div>
+   <p>各组独立开仓和平仓，每组最多持有 0.01 手。点下方状态查看订单与跳过的信号。</p>
+   <div id="groupGrid">
+    <div class="groupLine groupHead"><span>策略</span><span>1 分钟</span><span>5 分钟</span></div>
+   </div>
+  </section>
   <div id="autoPanel" hidden>
    <div class="autoBar">
     <div class="autoTabs" role="group" aria-label="云端模拟周期">
@@ -241,9 +251,21 @@
       <p id="trialPastNote"></p>
       <p>每笔按 1 盎司计，含点差，不含滑点、佣金和隔夜费。历史用卖价 K 线、双边报价核对，与云端来源和采样频率不同。两版独立持仓，成交机会可能不同。候选版不参与主策略决策。</p>
      </details>
-     <section id="variantHistory" hidden>
+     <section id="variantHistory" tabindex="-1" aria-labelledby="variantName" hidden>
       <div class="autoBar"><strong id="variantName"></strong><button type="button" id="variantClose" class="link">收起明细</button></div>
       <p id="variantRule"></p><p id="variantPosition"></p>
+      <section id="groupStudy" hidden>
+       <div class="autoBar"><strong>跳过信号复盘</strong><span id="studyStart"></span></div>
+       <p>按当时买卖价假设入场，沿用本组退出规则。含点差，不计入模拟成绩或开仓提醒。</p>
+       <div id="skippedTotals"></div>
+       <div id="skippedRows"></div>
+       <details id="groupTiming">
+        <summary>入场时机、持仓波动与交易时段</summary>
+        <div id="studyPositions"></div>
+       </details>
+       <p>只跟踪启用后有有效报价的信号。每组保留最近 120 条对照结果，最长 730 天。断档单独列出。</p>
+      </section>
+      <strong id="groupLedgerTitle" hidden>本组模拟成交</strong>
       <div id="variantLedger"></div>
       <button type="button" id="variantMore" class="link" hidden>查看更早成交</button>
       <span id="variantPageHint" role="status"></span>
@@ -439,5 +461,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=f8f77419f1"></script>
+<script src="app.js?v=04e51e1794"></script>
 </body></html>
