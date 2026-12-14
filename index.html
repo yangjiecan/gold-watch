@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=777c411d98">
+<link rel="stylesheet" href="style.css?v=04fff69c86">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -54,9 +54,15 @@
   </div>
  </div>
  <div id="tradeStrip" hidden><strong id="stripAction"></strong><span id="stripTip"></span><time id="stripClock"></time></div>
+ <div id="accountLink" hidden>
+  <strong>MT4 持仓 · 只读</strong>
+  <span id="accountStatus" role="status"></span>
+  <button type="button" id="unlinkAccount" class="link">断开联动</button>
+  <small>点位取自 MT4 最近同步订单。K 线为 ScoreCM 中间价，仅供对照。</small>
+ </div>
  <div id="positionStrip" hidden>
-  <label for="positionPick">模拟持仓 <span id="positionCount"></span></label>
-  <select id="positionPick" aria-label="选择要在 K 线上查看的模拟持仓" aria-controls="chart"></select>
+  <label for="positionPick"><span id="positionSource">模拟持仓</span> <span id="positionCount"></span></label>
+  <select id="positionPick" aria-label="选择要在 K 线上查看的持仓" aria-controls="chart"></select>
   <div id="positionPrices">
    <span>开仓 <b id="positionEntry"></b></span>
    <span>止盈 <b id="positionTake"></b></span>
@@ -67,6 +73,7 @@
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="chartEmpty" class="chartEmpty"><span id="blank" role="status">正在加载行情…</span><button type="button" id="retryChart" class="outline" hidden>重新加载</button></div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
  <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><span id="higherStatus" hidden></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
+ <div id="accountGuide"><a href="https://gold-orders.gold-watch-3e72c8b84.workers.dev/" target="_blank" rel="noopener noreferrer">查看 MT4 持仓 ↗</a><span>选中账户后，在「持仓」点「在 K 线上查看」。</span></div>
  <div class="levels" id="chartLevels"><div><i></i>上轨 <b id="upper">—</b></div><div><i></i>中线 <b id="mid">—</b></div><div><i></i>下轨 <b id="lower">—</b></div><span id="minuteNote" hidden></span>
   <span id="higherLevels" hidden>
    <span>开 <b id="higherOpen">—</b></span><span>高 <b id="higherHigh">—</b></span>
@@ -177,17 +184,35 @@
   <div class="autoBar" id="entryControls">
    <strong>开平仓提醒</strong>
    <select id="entryScope" aria-label="云端模拟开平仓提醒范围">
-    <option value="all">主策略和 A–E 组</option>
+    <option value="all">全部策略（含对照）</option>
+    <option value="current">主策略和现版 A–F</option>
     <option value="main">仅主策略</option>
+    <option value="compare">仅原版、基准和候选</option>
+    <optgroup label="指定策略 · 含各版本">
+     <option value="A">A 直接突破</option>
+     <option value="B">B 趋势跟随</option>
+     <option value="C">C 回踩确认</option>
+     <option value="D">D 动态退出</option>
+     <option value="E">E 假突破反转</option>
+     <option value="F">F 综合筛选</option>
+    </optgroup>
    </select>
-   <button type="button" id="entryVoice" aria-pressed="false"><span data-i="sound"></span><span id="entryVoiceText">开启语音</span></button>
+   <button type="button" id="entryVoice" aria-pressed="true"><span data-i="sound"></span><span id="entryVoiceText">语音已开</span></button>
    <button type="button" id="entryTest" class="link">试听</button>
   </div>
-  <p id="entryNote" role="status">实时看板打开时，模拟开仓和平仓都会弹窗。语音需在本浏览器开启。</p>
+  <p id="entryNote" role="status">模拟开仓和平仓默认弹窗并播报。首次使用请点「试听」确认声音。</p>
+  <details id="noticeHistory">
+   <summary>成交提醒记录 <span id="noticeCount"></span></summary>
+   <p>按上方范围显示，北京时间。相同成交合并列出来源，补报只供复盘。云端保留最近 7 天内最多 1000 条事件。</p>
+   <div id="noticeList"></div>
+   <button type="button" id="noticeMore" class="link" hidden>查看更多记录</button>
+  </details>
+  <p role="status" id="noticeStatus" hidden></p>
   <aside id="entryBanner" aria-label="云端模拟开平仓提醒" hidden>
    <div id="entryNotice" role="alert" aria-atomic="true"></div>
    <div class="entryActions">
     <button type="button" id="entryLocate">查看持仓</button>
+    <button type="button" id="noticeOpen">查看提醒记录</button>
     <button type="button" id="entryDismiss">知道了</button>
    </div>
   </aside>
@@ -229,7 +254,7 @@
   <section id="composite" hidden aria-labelledby="compositeTitle">
    <div class="autoBar">
     <h3 id="compositeTitle"><i>F</i>综合筛选</h3>
-    <span>独立验证 · 不发跟单提醒</span>
+    <span>独立验证 · 按提醒范围通知</span>
     <span id="compositeTime"></span>
    </div>
    <div id="compositeDecision" class="autoBar">
@@ -554,7 +579,7 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=1f8703733e"></script>
+<script src="chart.js?v=c95dbb155c"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
@@ -563,5 +588,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=c2a9217c63"></script>
+<script src="app.js?v=e183a95ab1"></script>
 </body></html>

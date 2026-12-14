@@ -306,13 +306,14 @@
     }
 
     // 实时持仓按选中顺序传入。仅保留绘图字段，浮盈变化不触发整图重绘。
-    setPositions(positions) {
+    setPositions(positions,account=false) {
       const marks = positions.filter(p => Number.isFinite(p.start) && p.start > 0 &&
         [1,-1].includes(p.side) && Number.isFinite(p.entry) && p.entry > 0 && !p.finished)
         .map(({start,side,entry,stop,take,tag}) => ({start,side,entry,stop,take,tag}));
-      const key = JSON.stringify(marks);
+      const key = JSON.stringify([account,marks]);
       if (this.positionKey === key) return;
       this.positionKey = key;
+      this.account = account;
       this.positionMarks = marks;
       if (this.bars.length) this.draw();
     }
@@ -327,8 +328,9 @@
         let line = entries.get(key);
         if (!line) {
           const active = !entries.size;
-          const color = active ? '#345B91' : '#677F99';
-          line = {name:p.tag + (p.side === 1 ? ' 多' : ' 空'), value:p.entry, color, count:0, secondary:!active};
+          const color = this.account ? (active ? '#165e59' : '#467976') : active ? '#345B91' : '#677F99';
+          const tag = this.account && this.layout.right < 400 ? p.tag.replace(/^MT4 /,'') : p.tag;
+          line = {name:tag + (p.side === 1 ? ' 多' : ' 空'), value:p.entry, color, count:0, secondary:!active};
           entries.set(key,line);
           levels.push(line);
           if (active) {
@@ -345,7 +347,7 @@
         }
       }
       for (const entry of entries.values()) {
-        if (entry.count > 1) entry.name = entry.name.slice(-1) + '单 ×' + entry.count;
+        if (entry.count > 1) entry.name = (this.account?'MT4 ':'')+entry.name.slice(-1) + '单 ×' + entry.count;
       }
       this.layout.positionPoints = points;
       return levels;
@@ -720,7 +722,7 @@
       const occupied = [];
       const positions = this.positionLevels(bars);
       const levels = this.paperLines?.length && !this.preview ? this.paperLines : this.guideLines;
-      const guides = !positions.length && !this.offset && levels.length;
+      const guides = !this.account && !positions.length && !this.offset && levels.length;
       if (positions.length) this.drawPositionLines(occupied,positions);
       // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。
       if (guides && this.nativeZones) this.drawGuideLines(occupied,levels);
@@ -729,6 +731,7 @@
       if (positions.length) {
         ctx.save();
         for (const point of [...this.layout.positionPoints].reverse()) {
+          if (this.layout.positionBoxes.some(b=>point.x>=b.x-5&&point.x<=b.x+b.w+5&&Math.abs(point.y-b.cy)<14)) continue;
           ctx.beginPath();
           ctx.arc(point.x,point.y,point.active ? 5 : 3.5,0,Math.PI*2);
           ctx.fillStyle = point.color;
@@ -1026,6 +1029,7 @@
     drawPositionLines(occupied,levels) {
       const {ctx} = this;
       const {left,right,top,bottom,y,positionPoints} = this.layout;
+      this.layout.positionBoxes = [];
       if (right-left < 115 || bottom-top < 21) return;
       ctx.save();
       ctx.font = '600 11px ' + FONT;
@@ -1065,6 +1069,7 @@
         }
       }
       for (const {cy,color,title} of labels) {
+        this.layout.positionBoxes.push({x,cy,w:width});
         occupied.push({x,y:cy-9,w:width,h:18});
         badge(ctx,x,cy-9,width,18,color,4);
         ctx.fillStyle = '#FFFFFF';
