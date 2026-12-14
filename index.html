@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=b440c7e5b5">
+<link rel="stylesheet" href="style.css?v=3084ef5aa4">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -61,8 +61,8 @@
   <small>点位取自 MT4 最近同步订单。K 线为 ScoreCM 中间价，仅供对照。</small>
  </div>
  <div id="positionStrip" hidden>
-  <label for="positionPick"><span id="positionSource">模拟持仓</span> <span id="positionCount"></span></label>
-  <select id="positionPick" aria-label="选择要在 K 线上查看的持仓" aria-controls="chart"></select>
+  <label for="positionPick">MT4 持仓 <span id="positionCount"></span></label>
+  <select id="positionPick" aria-label="选择要在 K 线上查看的 MT4 持仓" aria-controls="chart"></select>
   <div id="positionPrices">
    <span>开仓 <b id="positionEntry"></b></span>
    <span>止盈 <b id="positionTake"></b></span>
@@ -107,7 +107,7 @@
      <button id="paperWithdraw" type="button" class="outline">撤销挂单</button>
      <span id="paperPendingInfo"></span>
     </div>
-    <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span><button type="button" id="paperLayer" aria-pressed="false" aria-controls="chart">显示手动点位</button></div>
+    <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span></div>
     <div id="paperTrack" class="pnlCard" hidden>
      <div class="pnlHeader"><strong>持仓盈亏 · 美元</strong><span id="trackTime"></span><b id="trackValue"></b></div>
      <div class="pnlPlot">
@@ -584,7 +584,7 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=c95dbb155c"></script>
+<script src="chart.js?v=a17a754373"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
@@ -593,5 +593,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=39c8e7f4b9"></script>
+<script src="app.js?v=684cccd4da"></script>
 </body></html>

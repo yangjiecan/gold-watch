@@ -290,24 +290,9 @@
       if (redraw) this.draw();
     }
 
-    // 模拟仓位与看板参考计划单独保留。面板展开时只画一组价位，关闭后恢复原图。
-    setPaper(position) {
-      const lines = [];
-      if (position && !position.finished && Math.abs(position.side) === 1 && Number.isFinite(position.entry)) {
-        lines.push({ name:position.side === 1 ? '模拟多' : '模拟空', value:position.entry, color:'#435C82' });
-        if (Number.isFinite(position.stop)) lines.push({ name:'模拟止损', value:position.stop, color:'#AA4239' });
-        if (Number.isFinite(position.take)) lines.push({ name:'模拟止盈', value:position.take, color:'#177757' });
-      }
-      const key = JSON.stringify(lines);
-      if (this.paperKey === key) return;
-      this.paperKey = key;
-      this.paperLines = lines;
-      if (this.bars.length) this.draw();
-    }
-
-    // 实时持仓按选中顺序传入。仅保留绘图字段，浮盈变化不触发整图重绘。
+    // 持仓标注只接受订单页联动的 MT4 快照。
     setPositions(positions,account=false) {
-      const marks = positions.filter(p => Number.isFinite(p.start) && p.start > 0 &&
+      const marks = (account ? positions : []).filter(p => Number.isFinite(p.start) && p.start > 0 &&
         [1,-1].includes(p.side) && Number.isFinite(p.entry) && p.entry > 0 && !p.finished)
         .map(({start,side,entry,stop,take,tag}) => ({start,side,entry,stop,take,tag}));
       const key = JSON.stringify([account,marks]);
@@ -319,7 +304,7 @@
     }
 
     positionLevels(bars) {
-      if (!this.positionMarks?.length || this.offset || this.preview || (this.reference && !this.higher)) return [];
+      if (!this.account || !this.positionMarks?.length || this.offset || this.preview || (this.reference && !this.higher)) return [];
       const {x,y,top,bottom} = this.layout;
       const levels = [], entries = new Map(), points = [];
       for (const p of this.positionMarks) {
@@ -328,8 +313,8 @@
         let line = entries.get(key);
         if (!line) {
           const active = !entries.size;
-          const color = this.account ? (active ? '#165e59' : '#467976') : active ? '#345B91' : '#677F99';
-          const tag = this.account && this.layout.right < 400 ? p.tag.replace(/^MT4 /,'') : p.tag;
+          const color = active ? '#165e59' : '#467976';
+          const tag = this.layout.right < 400 ? p.tag.replace(/^MT4 /,'') : p.tag;
           line = {name:tag + (p.side === 1 ? ' 多' : ' 空'), value:p.entry, color, count:0, secondary:!active};
           entries.set(key,line);
           levels.push(line);
@@ -347,7 +332,7 @@
         }
       }
       for (const entry of entries.values()) {
-        if (entry.count > 1) entry.name = (this.account?'MT4 ':'')+entry.name.slice(-1) + '单 ×' + entry.count;
+        if (entry.count > 1) entry.name = 'MT4 '+entry.name.slice(-1) + '单 ×' + entry.count;
       }
       this.layout.positionPoints = points;
       return levels;
@@ -721,7 +706,7 @@
       }
       const occupied = [];
       const positions = this.positionLevels(bars);
-      const levels = this.paperLines?.length && !this.preview ? this.paperLines : this.guideLines;
+      const levels = this.guideLines;
       const guides = !this.account && !positions.length && !this.offset && levels.length;
       if (positions.length) this.drawPositionLines(occupied,positions);
       // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。

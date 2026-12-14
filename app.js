@@ -1363,7 +1363,7 @@ function renderTradeGuide(){
  const z=p?.zone||state[chartSeconds];
  const mark=z?.quality==='watch'&&Number.isFinite(z.level)&&!z.missing?
     {...z,zoneTime:z.time,stage:z.touched?'touched':'watch',deadline:z.time+120}:null;
- if(!referencePeriod)chart.setGuides(!onlyD&&fresh?mark:null,!onlyD&&p&&!p.finished?p:null,s?.time);
+ if(!referencePeriod)chart.setGuides(!onlyD&&fresh?mark:null,null,s?.time);
  showGuideMessage(advice(p,z,s,now,fresh,record));
  renderDecision(p,z,fresh,record,s);
  showGuideNumbers(s,z,p,fresh);
@@ -1440,6 +1440,7 @@ function draw(s){
  clock();
 }
 function clock(){
+ positionLayer.render();
  renderTradeGuide();
  paper.paint();
  autoCloud.tick();
@@ -1530,6 +1531,7 @@ function switchPage(next){
  }
  tab=next;pause();pageIndex=0;
  referenceLayout();
+ positionLayer.render();
  paper.paint();
  renderTradeGuide();
  for(const name of ['live','archive','log','replay'])$(name).classList.toggle('active',name===tab);
@@ -1674,7 +1676,7 @@ $('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageInde
 // 登录订单页主动打开的专属图只显示选中的 MT4 账户。私有快照仅保留在内存。
 const positionLayer=(()=>{
  const strip=$('positionStrip'),pick=$('positionPick'),toggle=$('positionToggle');
- let manual=null,cloud=[],chosen='',optionsKey='',enabled=true;
+ let chosen='',optionsKey='',enabled=true;
  let linked=false,positions=[],port=null,linkTimer=0,lastSync=0;
  const status=$('accountStatus');
  function clearPrivate(note){
@@ -1695,8 +1697,6 @@ const positionLayer=(()=>{
     if(!token)return;
     history.replaceState(null,'',location.pathname+location.search);
     linked=true;
-    $('positionSource').textContent='MT4 持仓';
-    strip.dataset.account='true';
     status.textContent='正在核对订单页的登录与账户…';
     $('unlinkAccount').onclick=unlink;
     if(!window.opener||location.origin!=='https://yangjiecan.github.io'||location.pathname!=='/gold-watch/'){
@@ -1740,26 +1740,11 @@ const positionLayer=(()=>{
     document.addEventListener('visibilitychange',check);
     window.addEventListener('pagehide',unlink,{once:true});
  }
- function item(p,period,label,tag){
-    const key=[period,label,p.start,p.side,p.entry].join('/');
-    const side=p.side===1?'做多':'做空';
-    const title=side+' · '+label+' · '+periodText(period)+' · '+hm(p.start);
-    const short=side+' · '+(label.includes('切换前')?'旧':'')+(tag==='手动'?tag+' '+period/60+'分':tag.replace('·',' '))+' · '+hm(p.start);
-    return {key,title,short,p,tag};
- }
- function cloudItem({period,p,label}){
-    const name=label||'主策略';
-    const tag=name.match(/(?:^| )([A-F]) /)?.[1]||'主';
-    return item(p,period,name,tag+'·'+period/60+'分');
- }
  function render(){
     const here=tab==='live'&&mode==='public';
     $('accountLink').hidden=!here||!linked;
     $('accountGuide').hidden=!here||linked&&!!port;
-    const live=here&&online&&view?.status==='open'&&
-       Math.abs(Date.now()/1000-view.time)<=10;
-    const list=linked?(here&&view&&lastSync&&Date.now()/1000-lastSync<=30?positions:[]):
-       live?[...(manual?[manual]:[]),...cloud].filter(x=>x.p.start<=view.time):[];
+    const list=linked&&here&&view&&lastSync&&Date.now()/1000-lastSync<=30?positions:[];
     const compact=window.innerWidth<=550;
     const key=(compact?'窄':'宽')+list.map(x=>x.key).join('|');
     if(optionsKey!==key){
@@ -1792,31 +1777,8 @@ const positionLayer=(()=>{
  }
  pick.onchange=()=>select(pick.value);
  toggle.onclick=()=>{enabled=!enabled;render()};
- function locate(holding){
-    if(linked){toast('这是 MT4 专属持仓图。请在普通看板查看模拟点位。');return}
-    const target=cloudItem(holding);
-    if(!cloud.some(h=>h.key===target.key))return;
-    if(previewSelected)$('mt4Preview').click();
-    select(target.key);
-    chart.followLatest();
-    if(strip.hidden){toast('图表报价还未更新到开仓时间，请稍后再看。');return}
-    $('chartCard').scrollIntoView({block:'start'});
- }
- function setManual(p){
-    if(linked){render();return}
-    const next=p?item(p,p.period,'手动','手动'):null;
-    if(next&&manual?.key!==next.key)chosen=next.key;
-    manual=next;
-    if(tab!=='live'||mode!=='public')cloud=[];
-    render();
- }
- function setCloud(rows){
-    if(linked){render();return}
-    cloud=rows.slice().sort((a,b)=>b.p.start-a.p.start).map(cloudItem);
-    render();
- }
  connect();
- return {setCloud,setManual,locate,privateView:()=>linked};
+ return {render};
 })();
 // 两种练习账户独立使用浏览器存储。只读看板当前报价；不调用真实订单、预警或复盘写入接口。
 const paper=(()=>{
@@ -1827,7 +1789,6 @@ const paper=(()=>{
  const sideName=n=>n===1?'做多':'做空';
  const price=x=>Math.round(x*1000)/1000;
  let openPanel=false,chosen=0,formKey='',lastHistory='';
- let manualLayerStart=null,replayLayer=true;
  function set(id,value){
     const node=$(id);
     if(node.textContent!==String(value))node.textContent=value;
@@ -2260,7 +2221,7 @@ const paper=(()=>{
     const kind=type(),replay=kind==='replay';
     const visible=!!kind&&tab!=='log';
     $('paperToggle').hidden=$('paperDock').hidden=!visible;
-    if(!visible){chart.setPaper(null);positionLayer.setManual(null);hideInspect()}
+    if(!visible)hideInspect();
     if(!kind)return;
     const book=read(kind),a=book.data;
     fillInputs(kind,a.position,a.order);
@@ -2272,16 +2233,6 @@ const paper=(()=>{
     const good=!book.invalid&&engine.valid(kind,q,now)&&(!p||q.time>=p.last);
     const canAct=good&&(!replay||!pending)&&(!p||p.last===q.time);
     const mark=p&&good?(p.side===1?q.bid:q.ask):null;
-    // 从浏览器恢复的手动模拟仓不自动上图。只允许为当前这笔手动开启，回放独立。
-    const layer=$('paperLayer'),manualAllowed=!onlyD&&!positionLayer.privateView();
-    if(!replay&&(!p||!manualAllowed||p.start!==manualLayerStart))manualLayerStart=null;
-    const enabled=replay?replayLayer:manualLayerStart!==null;
-    const show=good&&enabled;
-    layer.setAttribute('aria-pressed',String(enabled));
-    set('paperLayer',replay?'模拟价位线':!manualAllowed?'手动点位已隐藏':enabled?'隐藏手动点位':'显示手动点位');
-    chart.setPaper(replay&&openPanel&&show&&!previewSelected?p:null);
-    positionLayer.setManual(!replay&&show?p:null);
-    layer.disabled=previewSelected||!good||(!replay&&!manualAllowed);
     $('paperMini').hidden=openPanel;
     const floating=p?engine.pnl(p,mark):0;
     const preview=previewPrice(!replay&&!p&&!book.invalid,o,good?q:null);
@@ -2379,7 +2330,6 @@ const paper=(()=>{
  }
  function paint(){
     try{drawPaper()}catch(e){
-       positionLayer.setManual(null);chart.setPaper(null);
        for(const id of ['paperSubmit','paperClose','paperAmend'])$(id).disabled=true;
        message('模拟账户已暂停，请重新加载或检查报价。',true);
        console.error(e);
@@ -2504,14 +2454,6 @@ const paper=(()=>{
     if(requested>availableTime()){pause();return availableTime()}
     return requested;
  }
- $('paperLayer').onclick=()=>{
-    if(type()==='replay')replayLayer=!replayLayer;
-    else if(!onlyD&&!positionLayer.privateView()){
-       const p=read('live').data.position;
-       manualLayerStart=p&&manualLayerStart!==p.start?p.start:null;
-    }
-    paint();
- };
  const replayOpen=()=>read('replay').data.position;
  return {paint,cursor,replayOpen};
 })();
@@ -2961,11 +2903,6 @@ const autoCloud=(()=>{
     line(head,'b',long?'↗ 做多':'↘ 做空','holdingSide'+(long?'':' short'));
     line(head,'strong','0.01 手');
     if(p.protected)line(head,'b','浮盈保护中','holdingGuard');
-    if(quoteOK&&!positionLayer.privateView()){
-       const locate=line(head,'button','看 K 线','locatePosition');
-       locate.type='button';locate.setAttribute('aria-controls','chart');
-       locate.onclick=()=>positionLayer.locate(holding);
-    }
     line(head,'span',quoteTime(p.start)+' 开仓');
     row.append(head);
     const {mark,floating}=holdingQuote(p,quoteOK);
@@ -3721,9 +3658,6 @@ const autoCloud=(()=>{
        status==='运行中'?'on':'';
     $('autoRefresh').disabled=loading;
     entryAlerts.expire();
-    const positions=quoteOK?[...holdings,...checks]:[];
-    if(quoteOK&&composite?.position)positions.push({period:300,p:composite.position,label:'F 综合筛选'});
-    positionLayer.setCloud(positions.filter(({p})=>p.start<=data.quoteTime));
     showHoldings(missing,lag,quoteOK);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
