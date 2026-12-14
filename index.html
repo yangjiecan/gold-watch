@@ -39,12 +39,12 @@
   <div class="metadata"><span id="quotedetail">美元 / 盎司</span><span id="stamp"></span></div>
  </div>
  <div class="tools">
-  <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="false">1 分钟</button><button type="button" data-seconds="300" aria-pressed="true">5 分钟</button><button type="button" data-seconds="1800" aria-pressed="false">30 分钟</button><button type="button" data-seconds="3600" aria-pressed="false">1 小时</button></div>
+  <div class="period"><div class="chartPeriods" role="group" aria-label="K 线周期"><button type="button" data-seconds="60" aria-pressed="true">1 分钟</button><button type="button" data-seconds="300" aria-pressed="false">5 分钟</button><button type="button" data-seconds="1800" aria-pressed="false">30 分钟</button><button type="button" data-seconds="3600" aria-pressed="false">1 小时</button></div>
    <button type="button" id="higherMA" aria-pressed="true" aria-controls="chart" title="显示或隐藏最近 20 根已收盘 K 线的均价" hidden>MA20</button>
    <button class="toggle" id="bands" title="显示或隐藏价格通道" aria-label="价格通道" aria-pressed="true"><span data-i="layers"></span>价格通道</button>
    <button type="button" id="higherZones" aria-pressed="true" aria-controls="chart" title="显示或隐藏本周期收盘突破色块" hidden>突破色块</button><button type="button" id="mt4Preview" aria-controls="chart" aria-pressed="false">MT4 对照预览</button></div>
   <div class="chartViewTools">
-   <div class="range" role="group" aria-label="图表时间范围"><button data-len="36">3小时</button><button data-len="72" class="active">6小时</button><button data-len="144">12小时</button><button data-len="288">全部</button></div>
+   <div class="range" role="group" aria-label="图表时间范围"><button data-len="36">30分钟</button><button data-len="72" class="active">1小时</button><button data-len="144">3小时</button><button data-len="288">全部</button></div>
    <div class="chartActions" role="group" aria-label="图表视图">
     <button type="button" id="zoomOut" aria-controls="chart" aria-label="缩小 K 线" title="缩小 K 线" data-i="minus" disabled></button>
     <button type="button" id="zoomIn" aria-controls="chart" aria-label="放大 K 线" title="放大 K 线" data-i="plus" disabled></button>
@@ -206,8 +206,8 @@
   <div id="autoPanel" hidden>
    <div class="autoBar">
     <div class="autoTabs" role="group" aria-label="云端模拟周期">
-     <button type="button" data-auto-period="300" aria-pressed="true">5 分钟策略</button>
-     <button type="button" data-auto-period="60" aria-pressed="false">1 分钟观察</button>
+     <button type="button" data-auto-period="300" aria-pressed="false">5 分钟策略</button>
+     <button type="button" data-auto-period="60" aria-pressed="true">1 分钟观察</button>
     </div>
    </div>
    <p id="autoStamp" role="status"></p>
@@ -491,5 +491,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=ff320f7219"></script>
+<script src="app.js?v=f00e3265e4"></script>
 </body></html>

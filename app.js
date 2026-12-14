@@ -614,7 +614,7 @@ function showReplayQuote(bars,price,time,period){
 
 const fiveMinuteRanges=[['3小时',36],['6小时',72],['12小时',144],['全部',288]];
 const minuteRanges=[['30分钟',30],['1小时',60],['3小时',180],['全部',0]];
-let chartSeconds=mode==='mt4'?300:linkedPreviewPeriod()??300,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
+let chartSeconds=mode==='mt4'?300:linkedPreviewPeriod()??60,rangeIndex=1,minuteVersion=0,liveMinutes=[],minuteProblem='',minuteFlight=null;
 // 大周期只切换主图，保留原有 1 / 5 分钟预测和已在跟踪的信号。
 let referencePeriod=0,showMA=true;
 const displayPeriod=()=>referencePeriod||chartSeconds;
@@ -2344,7 +2344,7 @@ const autoCloud=(()=>{
  const endpoint='https://gold-paper-forward.gold-watch-3e72c8b84.workers.dev/summary';
  const name={full:'常规退出',guard:'浮盈保护',first:'保护与逆向先到'};
  const tabs=[...document.querySelectorAll('[data-auto-period]')];
- let data=null,selected=300,loading=false,error=false,updated=0,lastRender='',page=null;
+ let data=null,selected=60,loading=false,error=false,updated=0,lastRender='',page=null;
  const text=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s};
  function line(parent,tag,value,css=''){
     const node=document.createElement(tag);node.textContent=value;node.className=css;parent.append(node);
