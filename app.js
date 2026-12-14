@@ -3164,31 +3164,23 @@ const autoCloud=(()=>{
  }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
- // 只缓存现版 1 分钟 D 的 24 个小时合计。按开仓时间归组，金额用万分之一美元累加。
+ // 只汇总现版 1 分钟 D 昨日开仓的订单，按北京时间划分自然日。
  const hourlyD=(()=>{
-    const cacheKey='gold-d-60-v4-hours-1';
+    const day=86400;
+    const yesterday=(t,today)=>t>=today-day&&t<today;
     const hour=t=>Math.floor((t+28800)/3600)%24;
     const empty=()=>({n:0,wins:0,losses:0,gain:0,loss:0});
     const sum=rows=>rows.reduce((out,r)=>{
        for(const k of Object.keys(out))out[k]+=r[k];
        return out;
     },empty());
-    const matches=(t,d)=>t.n===d.n&&t.wins===d.wins&&t.gain+t.loss===Math.round(d.net*10000);
     let book=null,busy=false,retryAt=0,rendered='';
-    try{
-       const saved=JSON.parse(localStorage.getItem(cacheKey));
-       if(saved?.rows?.length===24&&saved.rows.every(r=>r&&Object.keys(empty()).every(k=>Number.isSafeInteger(r[k]))&&
-          r.n>=r.wins+r.losses&&r.wins>=0&&r.losses>=0&&r.gain>=0&&r.loss<=0)){
-          book={since:saved.since,rows:saved.rows,total:sum(saved.rows)};
-       }
-    }catch{}
-    async function collect(since,d){
-       const previous=book?.since===since&&book.total.n<d.n?book:null;
+    async function collect(since,today,d,previous){
        const rows=previous?previous.rows.map(r=>({...r})):Array.from({length:24},empty);
-       const known=previous?.total.n??0;
+       const known=previous?.through??0;
        // before 是排他的成交序号，固定本次摘要的上界，翻页时有新成交也不会重复。
        let end=d.n,latest=Infinity;
-       while(end>known){
+       pages:while(end>known){
           const url=new URL('history',endpoint);
           url.search=new URLSearchParams({period:'60',strategy:'D',version:'4',before:String(end+1)});
           const res=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
@@ -3201,26 +3193,27 @@ const autoCloud=(()=>{
              if(!Number.isSafeInteger(r.start)||r.start<since-13||r.start>=latest||
                 !Number.isSafeInteger(r.finished)||r.finished<r.start||!Number.isFinite(r.net))throw Error();
              latest=r.start;
+             end--;
+             if(r.start<today-day)break pages;
+             if(r.start>=today)continue;
              const h=rows[hour(r.start)],net=Math.round(r.net*10000);
+             if(![1,-1].includes(r.side)||!Number.isFinite(r.entry)||!Number.isFinite(r.exit)||
+                Math.abs((r.exit-r.entry)*r.side*10000-net)>.501)throw Error();
              h.n++;
              if(net>0){h.wins++;h.gain+=net}
              if(net<0){h.losses++;h.loss+=net}
-             end--;
           }
        }
-       const total=sum(rows);
-       if(!matches(total,d)){book=null;throw Error()}
-       book={since,rows,total};
-       try{localStorage.setItem(cacheKey,JSON.stringify({since,rows}))}catch{}
+       book={since,today,through:d.n,rows,total:sum(rows)};
     }
     const mean=(amount,n)=>n?signed(amount/10000/n):'—';
     function render(d){
-       const open=d.position?hour(d.position.start):-1;
-       const all=$('dhAll').checked,now=hour(data.heartbeat);
-       text('dhRange','北京 '+stamp(book.since).slice(0,16)+' 至 '+dateTime(data.heartbeat).slice(0,11)+' · 美元');
-       const key=[book.since,d.n,d.wins,d.net,open,d.interrupted,all,now].join('/');
+       const open=yesterday(d.position?.start,book.today)?hour(d.position.start):-1;
+       const all=$('dhAll').checked;
+       const key=[book.since,book.today,book.through,open,all,d.interrupted].join('/');
        if(rendered===key)return;
        rendered=key;
+       text('dhRange','北京时间 '+stamp(book.today-day).slice(0,10)+' · 00:00–23:59 · 美元');
        const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
        text('dhCount',(t.n+Number(open>=0))+' 笔');
        text('dhWinRate',rate(t.wins,t.n));
@@ -3234,7 +3227,6 @@ const autoCloud=(()=>{
           bar.style.height=size;bar.title=pad(i)+' 时 · '+count+' 笔';
           if(!count&&!all)return;
           const tr=line(body,'tr','');
-          if(i===now)tr.className='dhNow';
           const title=line(tr,'th',pad(i)+':00');
           title.scope='row';line(title,'span','–'+pad(i)+':59');
           const qty=line(tr,'td','');
@@ -3245,10 +3237,10 @@ const autoCloud=(()=>{
           line(tr,'td',mean(r.gain,r.wins),r.wins?'up':'');
           line(tr,'td',mean(r.loss,r.losses),r.losses?'down':'');
        });
-       if(!body.childElementCount)line(line(body,'tr',''),'td','暂无模拟下单','dhEmpty').colSpan=5;
-       text('dhNote','按开仓小时跨日汇总。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。平均盈利、平均亏损分别只算盈利单和亏损单。'+
+       if(!body.childElementCount)line(line(body,'tr',''),'td','昨日暂无模拟下单','dhEmpty').colSpan=5;
+       text('dhNote','按昨日开仓时间分组，跨日平仓仍计入昨日。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。平均盈利、平均亏损分别只算盈利单和亏损单。'+
           (open>=0?' '+pad(open)+' 时有 1 笔持仓，仅计下单数。':'')+
-          (d.interrupted?' 另有 '+d.interrupted+' 笔中断，缺少开仓时间，未归入时段。':''));
+          (d.interrupted?' 中断记录缺少开仓时间，不计入统计。':''));
     }
     function status(message){
        $('dhStatus').hidden=!message;
@@ -3261,14 +3253,16 @@ const autoCloud=(()=>{
           !Number.isSafeInteger(d.wins)||!Number.isFinite(d.net)){
           status('等待云端数据更新');return;
        }
-       if(book?.since===since&&matches(book.total,d)){
+       const today=Math.floor((data.heartbeat+28800)/day)*day-28800;
+       const previous=book?.since===since&&book.today===today&&book.through<=d.n?book:null;
+       if(previous?.through===d.n){
           status('');render(d);return;
        }
        if(Date.now()<retryAt){status('明细暂未核对完成，稍后自动重试');return}
        status('正在同步模拟成交…');
        if(busy||document.hidden||$('autoHoldings').hidden)return;
        busy=true;
-       collect(since,d).catch(()=>{retryAt=Date.now()+15000}).finally(()=>{
+       collect(since,today,d,previous).catch(()=>{retryAt=Date.now()+15000}).finally(()=>{
           busy=false;rendered='';
           if(!$('autoHoldings').hidden)paint();
        });
@@ -3730,7 +3724,7 @@ const autoCloud=(()=>{
     $('autoRefresh').disabled=loading;
     entryAlerts.expire();
     showHoldings(missing,lag,quoteOK);
-    hourlyD.show(error||missing||lag||(hasPositions()&&!quoteOK));
+    hourlyD.show(error||missing||lag);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
     $('autoFigures').hidden=!b||missing||error;
