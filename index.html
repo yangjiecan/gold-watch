@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=6a1dc69746">
+<link rel="stylesheet" href="style.css?v=f35ce84167">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -144,16 +144,27 @@
  <section id="autoCloud" hidden aria-labelledby="autoTitle">
   <div class="autoBar">
    <h2 id="autoTitle"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18a4.5 4.5 0 0 1-1-8.9A7 7 0 0 1 18 8a5 5 0 0 1 0 10H6Z"/><path d="m8 14 3-3 2 2 3-3"/></svg>云端自动模拟</h2>
-   <span id="autoStatus">只读</span>
+   <span id="autoStatus">正在连接</span>
    <button type="button" aria-controls="autoPanel" aria-expanded="false" id="autoToggle">查看云端复盘</button>
   </div>
+  <section id="autoHoldings" aria-labelledby="holdingTitle">
+   <div class="autoBar">
+    <h3 id="holdingTitle">持仓订单 <span id="holdingCount" role="status"></span></h3>
+    <span id="holdingTime"></span>
+    <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
+   </div>
+   <div id="autoPosition">正在读取云端持仓…</div>
+   <details id="holdingChecks" hidden>
+    <summary id="holdingCheckTitle">验证策略持仓</summary>
+    <div id="holdingCheckList"></div>
+   </details>
+  </section>
   <div id="autoPanel" hidden>
    <div class="autoBar">
     <div class="autoTabs" role="group" aria-label="云端模拟周期">
      <button type="button" data-auto-period="300" aria-pressed="true">5 分钟策略</button>
      <button type="button" data-auto-period="60" aria-pressed="false">1 分钟观察</button>
     </div>
-    <button type="button" id="autoRefresh">刷新</button>
    </div>
    <p id="autoStamp" role="status"></p>
    <div id="autoFigures" hidden>
@@ -163,7 +174,7 @@
      <div>累计净价差 <b id="autoNet">—</b></div>
      <div>最大回撤 <b id="autoDD">—</b></div>
     </div>
-    <div id="autoPosition"></div>
+    <p id="autoComparing" hidden>已提前退出，等待同一笔常规退出结果。</p>
     <section id="autoStrategies" hidden aria-labelledby="variantTitle">
      <div class="autoBar variantHeading"><h3 id="variantTitle">五套策略验证</h3><span id="variantStart"></span></div>
      <p id="variantHint"></p>
@@ -389,5 +400,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=d87086591d"></script>
+<script src="app.js?v=78b14b8a02"></script>
 </body></html>

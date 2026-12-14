@@ -2201,6 +2201,73 @@ const autoCloud=(()=>{
    D:'入场条件与 A 一致，浮盈达标后抬高目标，并跟随有利价格收紧止损。',
    E:'允许第二分钟才收回的信号，其余准入条件保留。'};
  const ids=Object.keys(labels);
+ // 两个周期的主仓始终可见。平行验证可能使用同一入场信号，不能合计为主仓。
+ let holdings=[],checks=[],holdingKey='';
+ function readHoldings(){
+    holdings=[];checks=[];
+    for(const period of periods){
+       const {position,comparison}=data.books[period];
+       if(position)holdings.push({period,p:position});
+       for(const group of [comparison,comparison?.trial]){
+          if(!Array.isArray(group?.strategies))continue;
+          for(const s of group.strategies){
+             if(!s?.position||!ids.includes(s.id))continue;
+             checks.push({period,p:s.position,label:(group===comparison?'':'候选 ')+s.id+' '+labels[s.id]});
+          }
+       }
+    }
+    for(const rows of [holdings,checks])rows.sort((a,b)=>b.p.start-a.p.start);
+ }
+ // 验证组的浮盈可能仍是开仓快照。只用同次云端采样、同一平仓方向的主仓报价核算。
+ function holdingQuote(p,quoteOK){
+    if(!quoteOK||p.start>data.quoteTime)return {};
+    if(holdings.some(h=>h.p===p))return Number.isFinite(p.mark)?p:{};
+    const mark=holdings.find(h=>h.p.side===p.side&&Number.isFinite(h.p.mark))?.p.mark;
+    if(!Number.isFinite(mark))return {};
+    return {mark,floating:Math.round((mark-p.entry)*p.side*10000)/10000};
+ }
+ function holdingRow(list,{period,p,label},quoteOK){
+    const row=document.createElement('article'),head=document.createElement('div');
+    row.className='holdingRow';head.className='holdingIdentity';
+    const long=p.side===1;
+    line(head,'strong',periodText(period)+(label?' · '+label:''));
+    line(head,'b',long?'↗ 做多':'↘ 做空','holdingSide'+(long?'':' short'));
+    line(head,'strong','0.01 手');
+    line(head,'span',quoteTime(p.start)+' 开仓');
+    row.append(head);
+    const {mark,floating}=holdingQuote(p,quoteOK);
+    for(const [title,value] of [['开仓价',p.entry],[long?'现价 · 卖出':'现价 · 买入',mark],['止盈价',p.take],['止损价',p.stop]]){
+       const cell=document.createElement('div');cell.className='holdingPrice';
+       line(cell,'span',title);line(cell,'b',fmt(value));row.append(cell);
+    }
+    const pnl=document.createElement('div');pnl.className='holdingPnl';
+    line(pnl,'span','浮盈亏 / 美元');
+    line(pnl,'b',Number.isFinite(floating)?signed(floating):'待报价',tone(floating));
+    row.append(pnl);list.append(row);
+ }
+ function showHoldings(missing,lag,quoteOK){
+    const list=$('autoPosition'),extra=$('holdingChecks'),rows=$('holdingCheckList');
+    const key=[updated,missing,lag,quoteOK,error,missing&&loading].join('|');
+    if(holdingKey===key)return;
+    holdingKey=key;
+    list.replaceChildren();rows.replaceChildren();
+    extra.hidden=error||missing||!checks.length;
+    if(error||missing){
+       text('holdingCount','');text('holdingTime','');
+       text('autoPosition',error?'暂时无法确认持仓，请刷新重试。':loading?'正在读取云端持仓…':'等待云端首次采样。');
+       return;
+    }
+    const active=holdings.length||checks.length;
+    const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
+    text('holdingCount',(stale?'上次记录':'主策略')+' · '+holdings.length+' 笔');
+    text('holdingTime','北京 '+quoteTime(active&&quoteOK?data.quoteTime:data.heartbeat)+(active&&quoteOK?' 报价':' 更新'));
+    if(!holdings.length)text('autoPosition',stale?'等待云端恢复，暂时无法确认当前持仓。':'1 分钟和 5 分钟主策略均无持仓。');
+    for(const h of holdings)holdingRow(list,h,quoteOK);
+    if(!extra.hidden){
+       text('holdingCheckTitle','验证策略持仓 · '+checks.length+' 笔（不计入主仓）');
+       for(const h of checks)holdingRow(rows,h,quoteOK);
+    }
+ }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
  const brief=m=>m?.n?m.wins+' / '+m.n+' 笔盈利，净额 '+signed(m.net):'暂无完整样本';
@@ -2260,8 +2327,12 @@ const autoCloud=(()=>{
     const excluded=row.excluded?.n?' A 组已结束且本组条件未通过的信号中，'+brief(row.excluded)+'。':'';
     text('variantName',row.id+' '+labels[row.id]+' · '+periodText(selected));
     text('variantRule',rules[row.id]+excluded);
-    text('variantPosition',stats+(p?'。'+(p.side===1?'模拟多头':'模拟空头')+' · '+fmt(p.entry)+' 开仓，止损 '+fmt(p.stop)+'，止盈 '+fmt(p.take)+
-         (quoteOK&&Number.isFinite(p.floating)?'，浮盈亏 '+signed(p.floating):'，等待有效报价'):'。当前无持仓。'));
+    text('variantPosition',stats+(p?'。'+checkPosition(p,quoteOK):'。当前无持仓。'));
+ }
+ function checkPosition(p,quoteOK){
+    const {floating}=holdingQuote(p,quoteOK);
+    return (p.side===1?'模拟多头':'模拟空头')+' · 0.01 手 · 北京 '+quoteTime(p.start)+' 开仓 '+fmt(p.entry)+'，止损 '+fmt(p.stop)+'，止盈 '+fmt(p.take)+
+       (Number.isFinite(floating)?'，浮盈亏 '+signed(floating)+' 美元':'，等待同侧有效报价');
  }
  async function loadStrategyPage(){
     const batch=experiment;
@@ -2365,8 +2436,7 @@ const autoCloud=(()=>{
     const g=trialSelection?.group;
     if(!g)return;
     const p=g.position;
-    text('trialPosition',p?(p.side===1?'候选多头':'候选空头')+' · 开仓 '+fmt(p.entry)+'　止盈 '+fmt(p.take)+'　止损 '+fmt(p.stop)+
-       (quoteOK&&Number.isFinite(p.floating)?'　浮盈亏 '+signed(p.floating):'　报价待核实'):
+    text('trialPosition',p?'候选'+checkPosition(p,quoteOK):
        '候选暂无持仓 · 同期中断　原版 '+g.baseline.interrupted+' 笔 / 候选 '+g.interrupted+' 笔');
  }
  $('trialCode').onchange=()=>{drawTrial(data?.books?.[selected]?.comparison?.trial);paint()};
@@ -2527,65 +2597,62 @@ const autoCloud=(()=>{
     const quoteOK=!missing&&!lag&&!error&&!closed&&data.market==='open'&&now-data.quoteTime<=10&&data.quoteTime<=now+10;
     const status=error?'无法连接':missing?(loading?'正在连接':data?'等待首次采样':'只读') :
        lag?'心跳延迟':closed?'休市 · 运行中':data.market==='error'?'行情连接中断':
-       data.market!=='open'?'行情延迟':b?.position&&!quoteOK?'报价延迟':'运行中';
+       data.market!=='open'?'行情延迟':(holdings.length||checks.length)&&!quoteOK?'报价延迟':'运行中';
     text('autoStatus',status);
     $('autoStatus').dataset.tone=error||lag||status.includes('延迟')||status.includes('中断')?'wait':
        status==='运行中'?'on':'';
     $('autoRefresh').disabled=loading;
+    showHoldings(missing,lag,quoteOK);
+    if($('autoPanel').hidden)return;
     $('autoFigures').hidden=!b||missing||error;
     if(error||missing){
        text('autoStamp',error?'暂时读不到云端状态，请稍后刷新。手动模拟仍可使用。':
           loading?'正在读取云端模拟结果…':'等待首次采样，不使用本机记录填充。');
-       text('autoPosition','');
        return;
     }
     text('autoStamp','ScoreCM · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新':'从 '+quoteTime(data.startedAt).slice(0,11)+' 起累计')+
        ' · 已跳过 '+b.skipped+' · 中断 '+b.interrupted);
-    const p=b.position;
-    let info=b.comparing?'已提前退出，等待同一笔常规退出结果。':closed?'休市，开市后自动核对新信号。':'暂无持仓，等待符合条件的信号。';
-    if(p){
-       info=(p.side===1?'模拟多头':'模拟空头')+' · '+quoteTime(p.start)+' · 开仓 '+fmt(p.entry)+'　止损 '+fmt(p.stop)+'　止盈 '+fmt(p.take)+
-         '\n'+(quoteOK&&Number.isFinite(p.floating)?'北京 '+dateTime(data.quoteTime).slice(-8)+' 平仓侧 '+fmt(p.mark)+' · 浮盈亏 '+signed(p.floating)+' 美元':'等待云端核对最新报价，暂不显示浮盈亏。');
-    }else if(lag||(!closed&&data.market!=='open'))info='等待云端恢复核验，以下为上次记录。';
-    text('autoPosition',info);
+    $('autoComparing').hidden=!b.comparing;
     const key=selected+'|'+updated;
     if(key!==lastRender){renderBook(b);lastRender=key}
     showVariant(quoteOK);
     trialPosition(quoteOK);
  }
  function valid(d){
+    const positionOK=p=>p===null||p&&[1,-1].includes(p.side)&&Number.isSafeInteger(p.start)&&p.start>0&&p.start<1e11&&
+       [p.entry,p.stop,p.take].every(x=>Number.isFinite(x)&&x>0);
     return d?.version===1&&d.source==='ScoreCM'&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
-      [60,300].every(p=>{
+      periods.every(p=>{
         const b=d.books?.[p],r=b?.review;
         return b&&[b.count,b.net,b.wins,b.drawdown,b.interrupted,b.skipped,r?.n,r?.days].every(Number.isFinite)&&
+          positionOK(b.position)&&[b.comparison,b.comparison?.trial].every(g=>!g||Array.isArray(g.strategies)&&g.strategies.every(s=>s&&positionOK(s.position)))&&
           Array.isArray(b.details)&&b.details.length<=30&&r.full&&r.guard&&r.first;
       });
  }
  async function request(){
-    if(loading||$('autoCloud').hidden||$('autoPanel').hidden)return;
+    if(loading||$('autoCloud').hidden||document.hidden)return;
     loading=true;paint();
     try{
        const res=await fetch(endpoint,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
        if(!res.ok)throw Error();
        const next=await res.json();
        if(!valid(next))throw Error();
-       data=next;error=false;lastRender='';
+       data=next;readHoldings();error=false;lastRender='';holdingKey='';
     }catch{error=true}
     finally{loading=false;updated=Date.now();paint()}
  }
  function tick(){
-    if($('autoCloud').hidden||document.hidden||$('autoPanel').hidden)return;
+    if($('autoCloud').hidden||document.hidden)return;
     paint();
-    const current=data?.books?.[selected];
-    const active=current?.position||current?.comparison?.strategies?.some(s=>s.open)||current?.comparison?.trial?.strategies?.some(s=>s.open);
-    if(Date.now()-updated>=(error?60000:active?5000:30000))request();
+    const active=holdings.length||checks.length;
+    if(Date.now()-updated>=(error?30000:active?5000:data?.market==='closed'?60000:15000))request();
  }
+ document.addEventListener('visibilitychange',tick);
  $('autoToggle').onclick=()=>{
     const panel=$('autoPanel');panel.hidden=!panel.hidden;
     $('autoToggle').setAttribute('aria-expanded',String(!panel.hidden));
     text('autoToggle',panel.hidden?'查看云端复盘':'收起');
-    if(panel.hidden){text('autoStatus','只读');$('autoStatus').dataset.tone='';return}
-    request();
+    if(!panel.hidden)tick();
  };
  $('autoRefresh').onclick=request;
  tabs.forEach(tab=>tab.onclick=()=>{
