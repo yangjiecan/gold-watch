@@ -1677,7 +1677,12 @@ const paper=(()=>{
     $('paperFeedback').dataset.error=String(bad);
     set('paperFeedback',text);
  }
- function empty(){return {balance:initial,position:null,history:[],count:0,wins:0}}
+ function empty(){return {balance:initial,position:null,order:null,history:[],count:0,wins:0}}
+ function restoreTrade(row){
+    const p=engine.restore(row);
+    if(p?.mode==='live'&&Number.isFinite(row.requested)&&row.requested>0)p.requested=row.requested;
+    return p;
+ }
  function read(kind){
     if(!books.has(kind))books.set(kind,{key:'gold-paper-1-'+kind,local:true,raw:null,data:empty()});
     const book=books.get(kind);
@@ -1692,11 +1697,16 @@ const paper=(()=>{
        if(!Number.isFinite(state.balance)||!Number.isSafeInteger(state.count)||state.count<0||
           !Number.isSafeInteger(state.wins)||state.wins<0||state.wins>state.count||
           !Array.isArray(state.history)||state.history.length!==Math.min(100,state.count))throw Error();
-       const position=engine.restore(state.position);
+       const position=restoreTrade(state.position);
        if(state.position!=null&&(!position||position.finished||position.mode!==kind))throw Error();
-       const history=state.history.map(row=>engine.restore(row));
+       const order=state.order??null;
+       if(order!==null){
+          if(position||kind!=='live'||state.balance<=0)throw Error();
+          checkOrder(order);
+       }
+       const history=state.history.map(restoreTrade);
        if(history.some(p=>!p?.finished||p.mode!==kind))throw Error();
-       book.data={position,history,balance:state.balance,count:state.count,wins:state.wins};
+       book.data={position,order,history,balance:state.balance,count:state.count,wins:state.wins};
     }catch{book.invalid=true;book.data=empty()}
     return book;
  }
@@ -1722,6 +1732,33 @@ const paper=(()=>{
     return input.valueAsNumber;
  }
  function limits(){return {stop:number('paperStop',true),take:number('paperTake',true)}}
+ function requestedPrice(){
+    const s=$('paperPrice').value.trim();
+    if(!s)return null;
+    // 允许直接粘贴看板上带千分位的价格。输入有误时绝不回退为市价单。
+    const value=Number(s.replaceAll(',',''));
+    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,3})?$/.test(s)||!(value>0)||!Number.isSafeInteger(Math.round(value*1000)))
+       throw Error('下单价请填正数，最多保留 3 位小数。');
+    return value;
+ }
+ function checkOrder(o){
+    if(o.mode!=='live'||![60,300,1800,3600].includes(o.period)||![1,-1].includes(o.side)||
+       !Number.isSafeInteger(o.placed)||o.placed<=0||o.placed>=1e11||
+       !Number.isFinite(o.lots)||o.lots<.01||o.lots>1||Math.abs(o.lots*100-Math.round(o.lots*100))>1e-9||
+       ![o.target,o.reference].every(x=>Number.isFinite(x)&&x>0)||price(o.target)!==o.target||
+       ![o.stop,o.take].every(x=>x===null||Number.isFinite(x)&&x>0))throw Error('请检查模拟挂单的方向、手数和价格。');
+    if(o.target===o.reference)throw Error('下单价与当前报价相同，立即成交请将下单价留空。');
+    if(o.stop!==null&&o.side*(o.target-o.stop)<=0)throw Error(o.side===1?'做多止损需低于下单价。':'做空止损需高于下单价。');
+    if(o.take!==null&&o.side*(o.take-o.target)<=0)throw Error(o.side===1?'做多止盈需高于下单价。':'做空止盈需低于下单价。');
+ }
+ const entryQuote=(side,q)=>side===1?q.ask:q.bid;
+ const orderRule=o=>(o.side===1?'买入价':'卖出价')+(o.target>o.reference?' ≥ ':' ≤ ')+fmt(o.target);
+ function makeOrder(q,now,target){
+    const o={...ticket('live'),target,placed:now,reference:entryQuote(chosen,q)};
+    checkOrder(o);
+    if(o.stop!==null&&price(o.side*(target-o.stop))<=price(q.ask-q.bid))throw Error('止损与下单价的距离需大于当前点差。');
+    return o;
+ }
  function source(kind,p){
     const now=kind==='live'?Math.floor(Date.now()/1000):view?.now;
     if(!view||!online)return {now};
@@ -1749,6 +1786,29 @@ const paper=(()=>{
     if(!openPanel)toast(msg);
  }
  function sync(kind,book,q,now){
+    const o=book.data.order;
+    if(o){
+       // 挂单只看确认后新收到的实时双边报价，不用历史高低价推断触发。
+       if(kind!=='live'||!engine.valid(kind,q,now)||q.time<=o.placed)return;
+       const value=entryQuote(o.side,q);
+       if(o.target>o.reference?value<o.target:value>o.target)return;
+       let filled;
+       try{
+          if(o.take!==null&&o.side*(o.take-value)<=0)throw Error();
+          filled=engine.open(o,q,now);
+          filled.requested=o.target;
+       }catch{
+          // 跳价穿过保护价时不伪造一个已不可能的开仓价。
+          filled=null;
+       }
+       book.data.order=null;book.data.position=filled;
+       write(book);
+       const msg=filled?'模拟挂单已成交 · '+sideName(o.side)+' '+o.lots.toFixed(2)+' 手 · 成交价 '+fmt(filled.entry):
+          '已撤销模拟挂单，触发时的报价已越过止盈或止损，未开仓。';
+       message(msg,!filled);
+       if(!openPanel||tab!=='live')toast(msg);
+       return;
+    }
     const p=book.data.position;
     if(!p||!engine.valid(kind,q,now)||q.time<p.last)return;
     const last=p.last,oldMark=p.trace?.at(-1)?.[1];
@@ -1770,9 +1830,9 @@ const paper=(()=>{
     $('paperSell').setAttribute('aria-pressed',String(n===-1));
     set('paperSubmit',n?'确认模拟'+sideName(n):'确认模拟下单');
  }
- function fillInputs(kind,p,force=false){
-    const key=kind+'-'+(p?.start??'empty');
-    if(!force&&formKey===key)return;
+ function fillInputs(kind,p,order){
+    const key=kind+'-'+(order?'order-'+JSON.stringify(order):(p?.start??'empty'));
+    if(formKey===key)return;
     if(!formKey.startsWith(kind+'-')){
        hideInspect();message();$('paperConfirm').hidden=true;
        $('paperReview').open=false;
@@ -1781,6 +1841,7 @@ const paper=(()=>{
     }
     formKey=key;
     direction(0);
+    $('paperPrice').value='';
     if(p){
        $('paperLots').value=p.lots.toFixed(2);
        if(kind==='replay')$('paperSpread').value=p.spread.toFixed(3);
@@ -1868,7 +1929,7 @@ const paper=(()=>{
     $('paperInspect').hidden=false;
     $('examplePicker').hidden=!demo;
     set('inspectTitle',demo?'教学示例 · 不计成绩':(p.mode==='replay'?'回放':'实时')+'模拟 · 单笔复盘');
-    set('inspectInfo',sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · 开仓 '+fmt(p.entry)+' · 点差 '+fmt(p.spread)+
+    set('inspectInfo',sideName(p.side)+' '+p.lots.toFixed(2)+' 手'+(p.requested?' · 下单价 '+fmt(p.requested):'')+' · 开仓 '+fmt(p.entry)+' · 点差 '+fmt(p.spread)+
        ' · '+p.reason+' '+fmt(p.exit)+' · '+money(p.net)+' 美元');
     showPlot('paperInspect',p,trace);
     const n=trace.pts?.length||0;
@@ -1926,7 +1987,7 @@ const paper=(()=>{
        name.textContent=sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · '+p.reason;
        net.textContent=money(p.net)+' 美元';net.className=p.net>0?'up':p.net<0?'down':'';
        row.append(name,net);
-       line('开 '+dateTime(p.start)+'　'+fmt(p.entry)+'　平 '+dateTime(p.finished)+'　'+fmt(p.exit));
+       line((p.requested?'挂单价 '+fmt(p.requested)+'　':'')+'开 '+dateTime(p.start)+'　'+fmt(p.entry)+'　平 '+dateTime(p.finished)+'　'+fmt(p.exit));
        line(periodText(p.period)+'图 · 入场点差 '+fmt(p.spread)+' · 止损 '+fmt(p.stop)+' · 止盈 '+fmt(p.take)+
            (p.ambiguous?' · 同分钟双触按止损':'')+(p.gap?' · 报价有缺口':''));
        const replay=document.createElement('button');
@@ -1946,10 +2007,14 @@ const paper=(()=>{
  function estimate(kind,p,q,now){
     try{
        const lots=number('paperLots');
-       const calc=p?{...p,trace:p.trace.slice()}:chosen?engine.open(ticket(kind),q,now):null;
+       const target=kind==='live'&&!p?requestedPrice():null;
+       const order=target!==null&&chosen?makeOrder(q,now,target):null;
+       const calc=p?{...p,trace:p.trace.slice()}:order?{...order,entry:target}:chosen?engine.open(ticket(kind),q,now):null;
        if(p)engine.amend(calc,limits(),q,now);
+       if(order)set('paperTrigger',orderRule(order)+' 时模拟'+sideName(order.side)+'，按触发时的报价成交，可能与下单价不同。');
        const cost=price(lots*100*(q.ask-q.bid));
-       const parts=[Math.round(lots*100)+' 盎司', (p?'当前':'开仓')+'点差成本 '+fmt(cost)+' 美元'];
+       const parts=[Math.round(lots*100)+' 盎司', (p||order?'当前':'开仓')+'点差成本 '+fmt(cost)+' 美元'];
+       if(order&&(calc.stop!==null||calc.take!==null))parts.push('按下单价估算');
        if(calc){
           for(const [name,v] of [['止损',calc.stop],['止盈',calc.take]]){
              if(v!=null)parts.push('按'+name+'价 '+money(engine.pnl(calc,v))+' 美元');
@@ -1957,7 +2022,12 @@ const paper=(()=>{
        }
        set('paperEstimate',parts.join(' · '));
        return !!calc;
-    }catch(e){set('paperEstimate',e.message);return false}
+    }catch(e){
+       if(!$('paperTrigger').hidden&&$('paperPrice').value.trim()){
+          $('paperTrigger').dataset.error='true';set('paperTrigger',e.message);set('paperEstimate','');
+       }else set('paperEstimate',e.message);
+       return false;
+    }
  }
  function color(id,x){
     const node=$(id),previous=Number(node.dataset.last);
@@ -1980,11 +2050,11 @@ const paper=(()=>{
     if(!visible){chart.setPaper(null);hideInspect()}
     if(!kind)return;
     const book=read(kind),a=book.data;
-    fillInputs(kind,a.position);
+    fillInputs(kind,a.position,a.order);
     const {q,now}=source(kind,a.position);
     if(!book.invalid)sync(kind,book,q,now);
-    const p=a.position;
-    fillInputs(kind,p);
+    const p=a.position,o=a.order;
+    fillInputs(kind,p,o);
     if(!visible)return;
     const good=!book.invalid&&engine.valid(kind,q,now)&&(!p||q.time>=p.last);
     const canAct=good&&(!replay||!pending)&&(!p||p.last===q.time);
@@ -1996,12 +2066,13 @@ const paper=(()=>{
     const end=replay&&now>=availableTime();
     set('paperName',replay?'回放模拟':'实时模拟');
     set('paperMode','虚拟美元');
-    set('paperCompact',p?sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · 浮盈亏':'余额 '+fmt(a.balance,3));
+    set('paperCompact',p?sideName(p.side)+' '+p.lots.toFixed(2)+' 手 · 浮盈亏':
+       o?sideName(o.side)+'挂单 · '+o.lots.toFixed(2)+' 手 · '+orderRule(o)+(good?'':' · 待报价'):'余额 '+fmt(a.balance,3));
     color('paperMiniNet',p?floating:0);
     $('paperMiniNet').hidden=!p;
-    $('paperPractice').hidden=replay||!!p;
-    set('paperToggleText',p?'模拟持仓':'模拟下单');
-    set('paperManage',openPanel?'收起':p?'管理持仓':'展开模拟');
+    $('paperPractice').hidden=replay||!!p||!!o;
+    set('paperToggleText',p?'模拟持仓':o?'模拟挂单':'模拟下单');
+    set('paperManage',openPanel?'收起':p?'管理持仓':o?'管理挂单':'展开模拟');
     for(const id of ['paperToggle','paperManage'])$(id).setAttribute('aria-expanded',String(openPanel));
     $('paperPanel').hidden=!openPanel;
     if(!openPanel)return;
@@ -2017,18 +2088,36 @@ const paper=(()=>{
        if(good&&displayPeriod()>60)sourceNote+='图上末根与模拟报价的收盘时间可能不同。';
        if(end)sourceNote+='已到回放末尾。';
     }else sourceNote=good?'ScoreCM · 北京 '+dateTime(q.time)+' · 点差 '+fmt(q.ask-q.bid)+' 美元/盎司。':
-       view?.status==='closed'?'休市，实时模拟暂停。可去历史回放练习。':'等待最新有效报价，已暂停模拟成交。';
+       view?.status==='closed'?'休市，实时模拟暂停。可去历史回放练习。':
+       p||o?'等待最新有效报价，已暂停模拟成交。':'暂时没有有效报价。可以先填下单价，报价恢复后再确认。';
     if(p?.gap)sourceNote+=' 报价有缺口，期间是否触价无法核对。';
     if(!book.local)sourceNote+=' 浏览器存储不可用，关闭后记录将丢失。';
     if(!replay&&read('replay').data.position)sourceNote+=' 回放另有模拟持仓。';
     if(replay&&read('live').data.position)sourceNote+=' 实时模拟持仓已暂停跟踪。';
+    if(replay&&read('live').data.order)sourceNote+=' 实时挂单暂停，回到实时看板后继续。';
     if(chart.offset>0)sourceNote+='下单按面板报价，图表已移到历史时段。';
     set('paperSource',sourceNote);
-    $('paperSides').hidden=!!p;
+    $('paperSides').hidden=!!p||!!o;
+    $('paperPending').hidden=!o;
+    $('paperFields').hidden=!!o;
+    if(o){
+       set('paperPendingSide',(good?'等待到价':'等待报价')+' · '+sideName(o.side)+' '+o.lots.toFixed(2)+' 手');
+       set('paperPendingPrice',orderRule(o)+(good?' · 当前 '+fmt(entryQuote(o.side,q)):''));
+       set('paperPendingInfo','北京 '+dateTime(o.placed)+' 挂单 · 止损 '+fmt(o.stop)+' · 止盈 '+fmt(o.take)+'。仅在实时看板收到有效报价时触发。');
+    }
+    const custom=!replay&&!p&&!o&&!!$('paperPrice').value.trim();
+    $('paperPriceBox').hidden=$('paperTrigger').hidden=replay||!!p||!!o;
+    if(!replay&&!p&&!o){
+       $('paperTrigger').dataset.order=String(custom);
+       $('paperTrigger').dataset.error='false';
+       set('paperTrigger',!custom?'下单价留空时按市价成交，填入价格可挂单等待。':
+          !chosen?'请选择做多或做空，核对触发条件后再挂单。':'等待有效报价后显示挂单条件。');
+       set('paperSubmit',custom?'确认模拟挂单':chosen?'确认模拟'+sideName(chosen):'确认模拟下单');
+    }
     $('paperPosition').hidden=!p;
     $('paperLots').disabled=$('paperSpread').disabled=!!p;
     $('paperSpreadBox').hidden=!replay;
-    $('paperPrefill').hidden=!!p||replay||!canAct||!prefillPlan();
+    $('paperPrefill').hidden=!!p||!!o||custom||replay||!canAct||!prefillPlan();
     track(p,good,now,floating);
     $('paperTransport').hidden=!replay;
     $('autoStartLabel').hidden=!!p;
@@ -2040,17 +2129,17 @@ const paper=(()=>{
        const next=replayMinuteFile[replayMinuteIndex(view.now)];
        set('paperStep',next&&next[0]>view.now?'下一有效分钟':'前进 1 分钟');
     }
-    $('paperSubmit').hidden=!!p;
+    $('paperSubmit').hidden=!!p||!!o;
     $('paperClose').hidden=$('paperAmend').hidden=!p;
     $('paperClose').disabled=!p||!canAct;
     set('paperAsk',good?fmt(q.ask):'—');set('paperBid',good?fmt(q.bid):'—');
     if(p){
        set('paperSide',sideName(p.side)+' '+p.lots.toFixed(2)+' 手');
-       set('paperEntry','开仓 '+fmt(p.entry)+' · '+dateTime(p.start));
+       set('paperEntry',(p.requested?'挂单价 '+fmt(p.requested)+' · ':'')+'开仓 '+fmt(p.entry)+' · '+dateTime(p.start));
        set('paperMark','平仓侧 '+fmt(mark));
     }
-    const allowed=canAct&&estimate(kind,p,q,now);
-    if(!canAct)set('paperEstimate','');
+    const allowed=canAct&&!o&&estimate(kind,p,q,now);
+    if(!canAct||o)set('paperEstimate','');
     if(!p&&a.balance<=0)set('paperEstimate','虚拟余额不足，可重置模拟账户。');
     $('paperSubmit').disabled=!allowed||!!p||end||a.balance<=0;
     $('paperAmend').disabled=!allowed||!p;
@@ -2082,6 +2171,7 @@ const paper=(()=>{
     try{
        const book=read(kind),a=book.data;
        if(book.invalid)throw Error('请检查模拟记录。');
+       if(a.order||action==='open'&&formKey!==kind+'-empty')throw Error('模拟订单已变化，请重新核对。');
        const old=a.position;
        const {q,now}=source(kind,old);
        if(!engine.valid(kind,q,now))throw Error('请等待有效报价。');
@@ -2089,11 +2179,14 @@ const paper=(()=>{
        if(old?.finished){paint();return}
        if(action==='open'){
           if(old||a.balance<=0||kind==='replay'&&now>=availableTime())throw Error('当前无法新开模拟仓位。');
-          a.position=engine.open(ticket(kind),q,now);
+          const target=kind==='live'?requestedPrice():null;
+          if(target!==null)a.order=makeOrder(q,now,target);
+          else a.position=engine.open(ticket(kind),q,now);
           hideInspect();
           write(book);
           if(kind==='replay'&&$('paperAutoStart').checked)runPractice(true);
-          message('已模拟'+sideName(a.position.side)+' '+a.position.lots.toFixed(2)+' 手，开仓价 '+fmt(a.position.entry)+'。');
+          if(a.order)message();
+          else message('已模拟'+sideName(a.position.side)+' '+a.position.lots.toFixed(2)+' 手，开仓价 '+fmt(a.position.entry)+'。');
        }else{
           if(!old||formKey!==kind+'-'+old.start)throw Error('模拟持仓已变化，请重新核对。');
           if(action==='close')engine.close(old,q,now);
@@ -2115,7 +2208,7 @@ const paper=(()=>{
     if(mode==='replay')pause();
     direction(n);message();paint();
  };
- for(const id of ['paperStop','paperTake','paperLots','paperSpread']){
+ for(const id of ['paperPrice','paperStop','paperTake','paperLots','paperSpread']){
     $(id).onfocus=()=>{if(mode==='replay')pause()};
     $(id).oninput=()=>{message();paint()};
  }
@@ -2126,6 +2219,16 @@ const paper=(()=>{
     message('已带入信号价位。模拟开仓按确认时的最新报价。');paint();
  };
  $('paperSubmit').onclick=()=>transact('open');
+ $('paperWithdraw').onclick=()=>{
+    if(type()!=='live')return;
+    try{
+       const book=read('live'),o=book.data.order;
+       if(book.invalid||!o||formKey!=='live-order-'+JSON.stringify(o))throw Error('挂单已变化，请核对最新状态。');
+       book.data.order=null;
+       write(book);message('已撤销模拟挂单。');
+    }catch(e){message(e.message,true)}
+    $('paperConfirm').hidden=true;paint();
+ };
  $('paperClose').onclick=()=>transact('close');
  $('paperAmend').onclick=()=>transact('amend');
  function runPractice(delayed){
@@ -2151,7 +2254,7 @@ const paper=(()=>{
  $('paperReset').onclick=()=>{
     if(mode==='replay')pause();
     $('paperConfirm').hidden=false;
-    set('paperResetNote','清空'+(type()==='replay'?'回放':'实时')+'模拟持仓与记录，并恢复 10,000 虚拟美元？');
+    set('paperResetNote','清空'+(type()==='replay'?'回放模拟持仓与记录':'实时模拟挂单、持仓与记录')+'，并恢复 10,000 虚拟美元？');
  };
  $('paperCancel').onclick=()=>{$('paperConfirm').hidden=true};
  $('paperResetYes').onclick=()=>{

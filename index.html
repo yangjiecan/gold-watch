@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=f35ce84167">
+<link rel="stylesheet" href="style.css?v=5b693701e6">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -83,6 +83,11 @@
      <button id="paperBuy" type="button" aria-pressed="false"><span>↗ 做多 · 买入</span><b id="paperAsk">—</b></button>
      <button id="paperSell" type="button" aria-pressed="false"><span>↘ 做空 · 卖出</span><b id="paperBid">—</b></button>
     </div>
+    <div id="paperPending" hidden>
+     <div><b id="paperPendingSide"></b><strong id="paperPendingPrice"></strong></div>
+     <button id="paperWithdraw" type="button" class="outline">撤销挂单</button>
+     <span id="paperPendingInfo"></span>
+    </div>
     <div id="paperPosition" hidden><b id="paperSide"></b><span id="paperEntry"></span><span id="paperMark"></span><button type="button" id="paperLayer" aria-pressed="true" aria-controls="chart">模拟价位线</button></div>
     <div id="paperTrack" class="pnlCard" hidden>
      <div class="pnlHeader"><strong>持仓盈亏 · 美元</strong><span id="trackTime"></span><b id="trackValue"></b></div>
@@ -93,12 +98,14 @@
      </div>
      <div id="trackRange"></div>
     </div>
-    <div class="paperFields">
+    <div class="paperFields" id="paperFields">
      <label>手数 <input type="number" min="0.01" max="1" step="0.01" id="paperLots" inputmode="decimal" value="0.01" required></label>
+     <label id="paperPriceBox">下单价<input id="paperPrice" type="text" placeholder="留空按市价" inputmode="decimal" autocomplete="off" aria-describedby="paperTrigger"></label>
      <label>止损价<input id="paperStop" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
      <label>止盈价<input id="paperTake" type="number" min="0.001" step="0.001" placeholder="可选" inputmode="decimal"></label>
      <label id="paperSpreadBox" hidden>假设点差<input id="paperSpread" type="number" min="0" max="10" step="0.001" value="0.200" inputmode="decimal" required></label>
     </div>
+    <p id="paperTrigger" hidden></p>
     <p id="paperEstimate"></p>
     <div class="paperActions">
      <button type="button" class="link" id="paperPrefill" hidden>带入 5 分钟参考价位</button>
@@ -400,5 +407,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=78b14b8a02"></script>
+<script src="app.js?v=9d0181aaaf"></script>
 </body></html>
