@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=f341c51208">
+<link rel="stylesheet" href="style.css?v=5946b751fa">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -54,6 +54,16 @@
   </div>
  </div>
  <div id="tradeStrip" hidden><strong id="stripAction"></strong><span id="stripTip"></span><time id="stripClock"></time></div>
+ <div id="positionStrip" hidden>
+  <label for="positionPick">模拟持仓 <span id="positionCount"></span></label>
+  <select id="positionPick" aria-label="选择要在 K 线上查看的模拟持仓" aria-controls="chart"></select>
+  <div id="positionPrices">
+   <span>开仓 <b id="positionEntry"></b></span>
+   <span>止盈 <b id="positionTake"></b></span>
+   <span id="positionStopLabel">止损 <b id="positionStop"></b></span>
+  </div>
+  <button type="button" class="link" id="positionToggle" aria-controls="chart" aria-pressed="true">隐藏点位</button>
+ </div>
  <div class="canvas"><canvas id="chart" aria-label="黄金五分钟蜡烛图"></canvas><div id="chartEmpty" class="chartEmpty"><span id="blank" role="status">正在加载行情…</span><button type="button" id="retryChart" class="outline" hidden>重新加载</button></div></div>
  <p id="mt4Note" hidden>红蓝轨为截图拟合，最近 64 根可能回算。色块按前 5 根突破估算，可能提前出现。仅供图形对照。</p>
  <div class="chartWindow" id="chartWindow" hidden><span id="visibleTime"></span><span id="higherStatus" hidden></span><button type="button" id="followQuote" hidden>回到最新</button><button type="button" class="link" id="chartScale" aria-controls="chart" hidden>看完整通道</button><span id="zoneStatus" hidden>本段暂无历史色块</span><button type="button" id="lastZone" hidden>查看最近色块</button></div>
@@ -521,7 +531,7 @@
 </main>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=985e66f60a"></script>
+<script src="chart.js?v=1f8703733e"></script>
 <script src="minute-chart-data.js?v=aeb817c42a"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
@@ -530,5 +540,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=1174d801e9"></script>
+<script src="app.js?v=82b16d2b8a"></script>
 </body></html>

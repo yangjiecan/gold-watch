@@ -270,6 +270,7 @@ function showHigherValues(viewport){
 }
 chart.onViewport=viewport=>{
  markChartRange();
+ $('positionStrip').hidden=!viewport?.last||viewport.historical||chart.preview||!$('positionPick').options.length;
  const box=$('chartWindow');
  box.hidden=!viewport;
  const scale=$('chartScale');
@@ -1659,6 +1660,76 @@ rangeButtons.forEach((b,i)=>b.onclick=()=>{
 });
 $('filterKind').onchange=$('filterState').onchange=()=>{pageIndex=0;renderRows()};
 $('prev').onclick=()=>{pageIndex--;renderRows()};$('next').onclick=()=>{pageIndex++;renderRows()};
+// 一张实时图只读本机和云端模拟持仓。选择只影响价位线，不切换策略或修改订单。
+const positionLayer=(()=>{
+ const strip=$('positionStrip'),pick=$('positionPick'),toggle=$('positionToggle');
+ let manual=null,cloud=[],chosen='',optionsKey='',enabled=true;
+ function item(p,period,label,tag){
+    const key=[period,label,p.start,p.side,p.entry].join('/');
+    const side=p.side===1?'做多':'做空';
+    const title=side+' · '+label+' · '+periodText(period)+' · '+hm(p.start);
+    const short=side+' · '+(label.includes('切换前')?'旧':'')+(tag==='手动'?tag+' '+period/60+'分':tag.replace('·',' '))+' · '+hm(p.start);
+    return {key,title,short,p,tag};
+ }
+ function cloudItem({period,p,label}){
+    const name=label||'主策略';
+    const tag=name.match(/(?:^| )([A-F]) /)?.[1]||'主';
+    return item(p,period,name,tag+'·'+period/60+'分');
+ }
+ function render(){
+    const live=tab==='live'&&mode==='public'&&online&&view?.status==='open'&&
+       Math.abs(Date.now()/1000-view.time)<=10;
+    const list=live?[...(manual?[manual]:[]),...cloud].filter(x=>x.p.start<=view.time):[];
+    const compact=window.innerWidth<=550;
+    const key=(compact?'窄':'宽')+list.map(x=>x.key).join('|');
+    if(optionsKey!==key){
+       optionsKey=key;
+       pick.replaceChildren(...list.map(x=>new Option(compact?x.short:x.title,x.key)));
+       $('positionCount').textContent=list.length;
+    }
+    strip.hidden=!list.length||!chart.bars.length||!!chart.offset||chart.preview;
+    const active=list.find(x=>x.key===chosen)||list[0];
+    if(!active){chart.setPositions([]);return}
+    if(pick.value!==active.key)pick.value=active.key;
+    pick.title=active.title+' 北京时间 · 开仓 '+fmt(active.p.entry);
+    for(const [id,field] of [['positionEntry','entry'],['positionTake','take'],['positionStop','stop']]){
+       const value=active.p[field],price=value>0?fmt(value):'未设';
+       if($(id).textContent!==price)$(id).textContent=price;
+    }
+    toggle.setAttribute('aria-pressed',String(enabled));
+    const action=enabled?'隐藏点位':'显示点位';
+    if(toggle.textContent!==action)toggle.textContent=action;
+    const ordered=[active,...list.filter(x=>x!==active)];
+    chart.setPositions(enabled?ordered.map(({tag,p})=>({tag,start:p.start,side:p.side,entry:p.entry,
+       stop:p.stop,take:p.take})):[]);
+ }
+ function select(key){
+    chosen=key;enabled=true;render();
+ }
+ pick.onchange=()=>select(pick.value);
+ toggle.onclick=()=>{enabled=!enabled;render()};
+ function locate(holding){
+    const target=cloudItem(holding);
+    if(!cloud.some(h=>h.key===target.key))return;
+    if(previewSelected)$('mt4Preview').click();
+    select(target.key);
+    chart.followLatest();
+    if(strip.hidden){toast('图表报价还未更新到开仓时间，请稍后再看。');return}
+    $('chartCard').scrollIntoView({block:'start'});
+ }
+ function setManual(p){
+    const next=p?item(p,p.period,'手动','手动'):null;
+    if(next&&manual?.key!==next.key)chosen=next.key;
+    manual=next;
+    if(tab!=='live'||mode!=='public')cloud=[];
+    render();
+ }
+ function setCloud(rows){
+    cloud=rows.slice().sort((a,b)=>b.p.start-a.p.start).map(cloudItem);
+    render();
+ }
+ return {setCloud,setManual,locate};
+})();
 // 两种练习账户独立使用浏览器存储。只读看板当前报价；不调用真实订单、预警或复盘写入接口。
 const paper=(()=>{
  const engine=window.GoldPaper;
@@ -2096,7 +2167,7 @@ const paper=(()=>{
     const kind=type(),replay=kind==='replay';
     const visible=!!kind&&tab!=='log';
     $('paperToggle').hidden=$('paperDock').hidden=!visible;
-    if(!visible){chart.setPaper(null);hideInspect()}
+    if(!visible){chart.setPaper(null);positionLayer.setManual(null);hideInspect()}
     if(!kind)return;
     const book=read(kind),a=book.data;
     fillInputs(kind,a.position,a.order);
@@ -2108,7 +2179,9 @@ const paper=(()=>{
     const good=!book.invalid&&engine.valid(kind,q,now)&&(!p||q.time>=p.last);
     const canAct=good&&(!replay||!pending)&&(!p||p.last===q.time);
     const mark=p&&good?(p.side===1?q.bid:q.ask):null;
-    chart.setPaper(openPanel&&good&&!previewSelected&&$('paperLayer').getAttribute('aria-pressed')==='true'?p:null);
+    const show=good&&$('paperLayer').getAttribute('aria-pressed')==='true';
+    chart.setPaper(replay&&openPanel&&show&&!previewSelected?p:null);
+    positionLayer.setManual(!replay&&show?p:null);
     $('paperLayer').disabled=previewSelected||!good;
     $('paperMini').hidden=openPanel;
     const floating=p?engine.pnl(p,mark):0;
@@ -2595,7 +2668,8 @@ const autoCloud=(()=>{
     if(!Number.isFinite(mark))return {};
     return {mark,floating:Math.round((mark-p.entry)*p.side*10000)/10000};
  }
- function holdingRow(list,{period,p,label},quoteOK){
+ function holdingRow(list,holding,quoteOK){
+    const {period,p,label}=holding;
     const row=document.createElement('article'),head=document.createElement('div');
     row.className='holdingRow';head.className='holdingIdentity';
     const long=p.side===1;
@@ -2603,6 +2677,11 @@ const autoCloud=(()=>{
     line(head,'b',long?'↗ 做多':'↘ 做空','holdingSide'+(long?'':' short'));
     line(head,'strong','0.01 手');
     if(p.protected)line(head,'b','浮盈保护中','holdingGuard');
+    if(quoteOK){
+       const locate=line(head,'button','看 K 线','locatePosition');
+       locate.type='button';locate.setAttribute('aria-controls','chart');
+       locate.onclick=()=>positionLayer.locate(holding);
+    }
     line(head,'span',quoteTime(p.start)+' 开仓');
     row.append(head);
     const {mark,floating}=holdingQuote(p,quoteOK);
@@ -3239,6 +3318,9 @@ const autoCloud=(()=>{
        status==='运行中'?'on':'';
     $('autoRefresh').disabled=loading;
     entryAlerts.expire(quoteOK);
+    const positions=quoteOK?[...holdings,...checks]:[];
+    if(quoteOK&&composite?.position)positions.push({period:300,p:composite.position,label:'F 综合筛选'});
+    positionLayer.setCloud(positions.filter(({p})=>p.start<=data.quoteTime));
     showHoldings(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
     $('autoFigures').hidden=!b||missing||error;

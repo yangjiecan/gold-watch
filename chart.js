@@ -305,6 +305,52 @@
       if (this.bars.length) this.draw();
     }
 
+    // 实时持仓按选中顺序传入。仅保留绘图字段，浮盈变化不触发整图重绘。
+    setPositions(positions) {
+      const marks = positions.filter(p => Number.isFinite(p.start) && p.start > 0 &&
+        [1,-1].includes(p.side) && Number.isFinite(p.entry) && p.entry > 0 && !p.finished)
+        .map(({start,side,entry,stop,take,tag}) => ({start,side,entry,stop,take,tag}));
+      const key = JSON.stringify(marks);
+      if (this.positionKey === key) return;
+      this.positionKey = key;
+      this.positionMarks = marks;
+      if (this.bars.length) this.draw();
+    }
+
+    positionLevels(bars) {
+      if (!this.positionMarks?.length || this.offset || this.preview || (this.reference && !this.higher)) return [];
+      const {x,y,top,bottom} = this.layout;
+      const levels = [], entries = new Map(), points = [];
+      for (const p of this.positionMarks) {
+        if (p.start > this.asOf) continue;
+        const key = p.side + '/' + p.entry.toFixed(3);
+        let line = entries.get(key);
+        if (!line) {
+          const active = !entries.size;
+          const color = active ? '#345B91' : '#677F99';
+          line = {name:p.tag + (p.side === 1 ? ' 多' : ' 空'), value:p.entry, color, count:0, secondary:!active};
+          entries.set(key,line);
+          levels.push(line);
+          if (active) {
+            if (Number.isFinite(p.take) && p.take > 0) levels.push({name:'止盈',value:p.take,color:'#177757'});
+            if (Number.isFinite(p.stop) && p.stop > 0) levels.push({name:'止损',value:p.stop,color:'#AA4239'});
+          }
+        }
+        line.count++;
+        // 成交属于当时正在形成的蜡烛，缺报价或移出屏幕时不挪到相邻 K 线。
+        const open = Math.floor(p.start / this.periodSeconds) * this.periodSeconds;
+        const index = indexAtOrAfter(bars,open), py = y(p.entry);
+        if (bars[index]?.t === open && py >= top && py <= bottom) {
+          points.push({x:x(index), y:py, active:p === this.positionMarks[0], color:line.color});
+        }
+      }
+      for (const entry of entries.values()) {
+        if (entry.count > 1) entry.name = entry.name.slice(-1) + '单 ×' + entry.count;
+      }
+      this.layout.positionPoints = points;
+      return levels;
+    }
+
     totalSlots() {
       if (this.periodSeconds === 60 && this.bars.length) {
         return 1 + Math.round((this.bars.at(-1).t - this.bars[0].t) / 60);
@@ -672,12 +718,27 @@
         ctx.fillText(price(latest.c), (width + right) / 2, py);
       }
       const occupied = [];
+      const positions = this.positionLevels(bars);
       const levels = this.paperLines?.length && !this.preview ? this.paperLines : this.guideLines;
-      const guides = !this.offset && levels.length;
+      const guides = !positions.length && !this.offset && levels.length;
+      if (positions.length) this.drawPositionLines(occupied,positions);
       // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。
       if (guides && this.nativeZones) this.drawGuideLines(occupied,levels);
       this.drawConfirmations(bars, occupied);
       if (guides && !this.nativeZones) this.drawGuideLines(occupied,levels);
+      if (positions.length) {
+        ctx.save();
+        for (const point of [...this.layout.positionPoints].reverse()) {
+          ctx.beginPath();
+          ctx.arc(point.x,point.y,point.active ? 5 : 3.5,0,Math.PI*2);
+          ctx.fillStyle = point.color;
+          ctx.fill();
+          ctx.strokeStyle = '#FFF';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (this.hover) this.drawCrosshair(bars);
     }
 
@@ -960,6 +1021,57 @@
       }
       ctx.restore();
       return placed;
+    }
+
+    drawPositionLines(occupied,levels) {
+      const {ctx} = this;
+      const {left,right,top,bottom,y,positionPoints} = this.layout;
+      if (right-left < 115 || bottom-top < 21) return;
+      ctx.save();
+      ctx.font = '600 11px ' + FONT;
+      ctx.textAlign = 'center';
+      // 价签集中在左侧，右侧留给最新蜡烛。高度有限时优先保留选中仓位的三个价签。
+      const gap = 21, room = Math.floor((bottom-top)/gap);
+      const labels = levels.slice(0,room).sort((a,b)=>b.value-a.value);
+      let next = top+10, width = 0;
+      for (const line of labels) {
+        line.py = y(line.value);
+        const arrow = line.py < top ? '↑ ' : line.py > bottom ? '↓ ' : '';
+        line.title = arrow + line.name + ' ' + line.value.toFixed(3);
+        width = Math.max(width,Math.ceil(ctx.measureText(line.title).width)+12);
+        line.cy = Math.max(next,line.py);
+        next = line.cy+gap;
+      }
+      next = bottom-10;
+      for (let i=labels.length-1;i>=0;i--) {
+        labels[i].cy = Math.min(next,labels[i].cy);
+        next = labels[i].cy-gap;
+      }
+      const overlaps = x => positionPoints.reduce((n,p)=>n+
+        (p.x>=x-6 && p.x<=x+width+6 && labels.some(l=>Math.abs(l.cy-p.y)<15) ? (p.active?100:1) : 0),0);
+      const other = Math.max(left,right-width-14);
+      const x = overlaps(left)>overlaps(other) ? other : left;
+      for (const line of levels) {
+        const py = y(line.value);
+        if (py<top || py>bottom) continue;
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = 1;
+        ctx.setLineDash(line.secondary ? [2,5] : [5,4]);
+        segment(ctx,left,py,right-1,py);
+        ctx.setLineDash([]);
+        if (line.cy != null && line.cy!==py) {
+          if (x===left) segment(ctx,x+width,line.cy,x+width+12,py);
+          else segment(ctx,x,line.cy,x-12,py);
+        }
+      }
+      for (const {cy,color,title} of labels) {
+        occupied.push({x,y:cy-9,w:width,h:18});
+        badge(ctx,x,cy-9,width,18,color,4);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(title,x+width/2,cy);
+      }
+      for (const p of positionPoints) occupied.push({x:p.x-6,y:p.y-6,w:12,h:12});
+      ctx.restore();
     }
 
     drawGuideLines(occupied,levels = this.guideLines) {
