@@ -871,7 +871,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #dHours summary,.dhTitle,.dhAction,#dhTotals,#dhTotals span,.dhTools,.dhTools label{display:flex;align-items:center}
 #dHours summary{padding-top:11px;gap:20px;cursor:pointer;list-style:none}
 #dHours summary::-webkit-details-marker{display:none}
-.dhTitle{font-size:14px;font-weight:650;gap:15px;white-space:nowrap}
+.dhTitle{font-size:14px;font-weight:650;gap:8px;white-space:nowrap}
+#dhSource{background:var(--dv-band);color:var(--dv-face);font-weight:800;padding:2px 7px;border-radius:6px}
 #dhBars{display:flex;align-items:end;gap:2px;height:24px}
 #dhBars i{width:4px;background:var(--bar);border-radius:2px;min-height:2px}
 #dhBars .dhZero{background:var(--sub);opacity:.4}
@@ -889,7 +890,14 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .dhTools label{gap:5px;white-space:nowrap;cursor:pointer;min-height:28px}
 .dhTools input{margin:0;accent-color:var(--accent);min-width:0}
 .dhTools .dhToggle{margin-left:auto}
-#dhPeriod{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--track)}
+#dhVersion,#dhPeriod{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--track)}
+#dhVersion button{border-radius:6px;justify-content:center}
+#dhVersion button:focus-visible{outline:2px solid var(--ink)}
+#dhVersion button .versionTag{font-size:12px;min-height:32px;padding:5px 10px;gap:6px}
+#dhVersion button[aria-pressed=false] .versionTag{color:var(--sub);background:transparent}
+#dhVersion button[aria-pressed=false]:hover .versionTag{color:var(--ink);background:var(--surface)}
+#dhVersion .versionCode{font-size:15px}
+#dhRange{overflow-wrap:anywhere}
 #dhPeriod button{padding:5px 10px;border-radius:6px;font-weight:550}
 #dhPeriod [aria-pressed=true]{background:var(--ink);color:#fff}
 #autoHoldings[data-state=active] #dhPeriod [aria-pressed=true]{background:var(--bar);color:#192530}
@@ -941,7 +949,9 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 @container (max-width:640px){
  #dhTotals{gap:6px 14px;flex-wrap:wrap;font-size:12px}
  #dhTotals #dhWinRate{font-size:13px}
- #dhPeriod{width:100%}
+ #dhVersion,#dhPeriod{width:100%}
+ #dhVersion button{flex:1}
+ #dhVersion button .versionTag{width:100%;min-height:36px;padding:5px 4px;justify-content:center}
  #dhPeriod button{padding-inline:3px;flex:1}
  .dhTools{font-size:12px;gap:6px 10px;padding:8px 0}
  #dhDays{width:56px}

@@ -2549,7 +2549,7 @@ const autoCloud=(()=>{
  for(const btn of labTabs)btn.onclick=()=>{
     chosenLab=Number(btn.dataset.lab);clearVariant();comparisonKey='';lastRender='';paint();
  };
- // 跟单与分时统计仍只读取 V4。V7 只取同期逐笔账本，不能用 V4 估算它的持仓。
+ // 跟单仅取 V4。V7 只取同期逐笔账本，不能用 V4 估算它的持仓。
  const activeD=()=>liveLab(labBase())?.strategies.find(g=>g.id==='D');
  const activeSeven=()=>data?.challenge?.dVersions?.sinceV7?.v7;
  const sameEntry=(a,b)=>!!a&&!!b&&a.start===b.start&&a.entry===b.entry&&a.side===b.side;
@@ -3460,7 +3460,7 @@ const autoCloud=(()=>{
  }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
- // 同期统计只取同一时段的账本，保持 V4 的跟单及分时统计独立。
+ // 同期对照不受分时筛选影响。
  let compared='';
  function showDVersions(unavailable,quoteOK){
     const comparison=data?.challenge?.dVersions;
@@ -3555,7 +3555,7 @@ const autoCloud=(()=>{
     }
     text('dvRule',comparison.rule+(!joint?' V6 等待共同空仓。':!four?' V7 等待共同空仓后开始对照。':''));
  }
- // 只汇总现版 1 分钟 D，按北京开仓自然日筛选。同一时段跨天合并。
+ // 按版本分开汇总 1 分钟 D，按北京开仓自然日筛选。同一时段跨天合并。
  const hourlyD=(()=>{
     const day=86400;
     const date=t=>stamp(t).slice(0,10);
@@ -3565,17 +3565,33 @@ const autoCloud=(()=>{
        for(const k of Object.keys(out))out[k]+=r[k];
        return out;
     },empty());
-    const presets=$('dhPeriod'),days=$('dhDays'),picked=$('dhDate');
-    let span=1,fixed=null,book=null,flight=null,retryAt=0,rendered='';
+    const presets=$('dhPeriod'),days=$('dhDays'),picked=$('dhDate'),versions=$('dhVersion');
+    const books=new Map();
+    let version=4,span=1,fixed=null,flight=null,retryAt=0,rendered='';
+    function reset(){
+       flight=null;retryAt=0;rendered='';
+       paint();
+    }
+    for(const button of versions.children){
+       const value=Number(button.dataset.version);
+       versionTag(button,value);
+       button.onclick=()=>{
+          if(version===value)return;
+          version=value;
+          for(const b of versions.children)b.setAttribute('aria-pressed',String(b===button));
+          $('dHours').dataset.dv=String(version);
+          text('dhSource','V'+version);
+          reset();
+       };
+    }
     function select(n,at=null){
        span=n;fixed=at;
        for(const b of presets.children)b.setAttribute('aria-pressed',String(at===null&&Number(b.dataset.dhDays)===span));
        if(at===null)picked.value='';
        if(at!==null||[1,-1,7,30].includes(n))days.value='';
        const title=at!==null?date(at):n===1?'今日':n===-1?'昨日':'近 '+n+' 天';
-       text('dhTitleText','V4 '+title+'分时统计');
-       flight=null;retryAt=0;rendered='';
-       paint();
+       text('dhTitleText',title+'分时统计');
+       reset();
     }
     presets.onclick=e=>{
        const b=e.target.closest('[data-dh-days]');
@@ -3588,19 +3604,20 @@ const autoCloud=(()=>{
        if(picked.reportValidity())select(1,picked.value?picked.valueAsNumber/1000-28800:null);
     };
     async function collect(range,d,previous){
-       const {since,from,until}=range;
+       const {since,from,until,version:requested}=range;
        const rows=previous?previous.rows.map(r=>({...r})):Array.from({length:24},empty);
        const known=previous?.through??0;
        // before 是排他的成交序号，固定本次摘要的上界，翻页时有新成交也不会重复。
        let end=d.n,latest=Infinity;
        pages:while(end>known&&until>since-13){
           const url=new URL('history',endpoint);
-          url.search=new URLSearchParams({period:'60',strategy:'D',version:'4',before:String(end+1)});
+          url.search=new URLSearchParams({period:'60',strategy:'D',version:String(requested),before:String(end+1)});
           const res=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
           if(!res.ok)throw Error();
           const page=await res.json();
           if(flight!==range)return;
-          if(page.period!==60||page.strategy!=='D'||page.version!==4||!Array.isArray(page.details)||
+          if(page.period!==60||page.strategy!=='D'||page.version!==requested||
+             (requested===7&&(page.since!==since||page.first!==1))||!Array.isArray(page.details)||
              page.details.length!==Math.min(30,end)||page.before!==(end>30?end-29:null))throw Error();
           for(const r of page.details){
              if(end===known)break;
@@ -3619,7 +3636,7 @@ const autoCloud=(()=>{
              if(net<0)h.losses++;
           }
        }
-       book={...range,through:d.n,rows,total:sum(rows)};
+       if(flight===range)books.set(requested,{...range,through:d.n,rows,total:sum(rows)});
     }
     function netAmount(el,r){
        el.textContent=r.n?signed(r.netUnits/10000):'—';
@@ -3647,14 +3664,17 @@ const autoCloud=(()=>{
        const pnl=line(card,'div','已平仓盈亏','dhPnl');
        netAmount(line(pnl,'b',''),r);
     }
-    function render(d){
+    function render(book,d){
        const {from,until}=book,start=d.position?.start;
        const open=start>=from&&start<until?hour(start):-1;
        const all=$('dhAll').checked;
-       const key=[book.since,from,until,book.through,open,all,d.interrupted].join('/');
+       const key=[version,book.since,from,until,book.through,open,all,d.interrupted].join('/');
        if(rendered===key)return;
        rendered=key;
-       text('dhRange',date(from)+(until-from>day?' 至 '+date(until-day):'')+' · 北京时间 · 云端模拟（美元）');
+       const label='V'+version+' '+versionName(version);
+       text('dhRange',label+' · '+date(from)+(until-from>day?' 至 '+date(until-day):'')+
+         ' · 北京时间 · 云端模拟（美元）'+(from<book.since?' · 本版从 '+quoteTime(book.since)+' 开始统计':''));
+       $('dhRows').setAttribute('aria-label',label+' 分时下单、胜率和已平仓盈亏');
        const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
        text('dhCount',(t.n+Number(open>=0))+' 笔');
        text('dhWins',t.wins+' 笔');
@@ -3668,7 +3688,7 @@ const autoCloud=(()=>{
           bar.style.height=size;bar.title=pad(i)+' 时 · '+count+' 笔';
           if(count||all)hourCard(body,i,r,count);
        });
-       if(!body.childElementCount)line(body,'li','所选日期暂无模拟下单','dhEmpty');
+       if(!body.childElementCount)line(body,'li',until<=book.since?'所选日期早于 V'+version+' 启用时间':'所选日期暂无模拟下单','dhEmpty');
        text('dhNote','按开仓时间分组。已平仓 '+t.n+' 笔，胜率按盈利笔数 ÷ 已平仓笔数计算。'+
           (open>=0?' '+pad(open)+' 时有 1 笔持仓，仅计下单数。':'')+
           (d.interrupted?' 中断记录缺少开仓时间，不计入统计。':''));
@@ -3679,10 +3699,12 @@ const autoCloud=(()=>{
        text('dhStatus',message);
     }
     function show(unavailable){
-       const since=labBase()?.optimized?.startedAt,d=activeD();
+       const series=version===7?data?.challenge?.dVersions?.sinceV7:labBase()?.optimized;
+       const since=series?.startedAt,d=version===7?series?.v7:activeD();
        if(unavailable||!Number.isSafeInteger(since)||!Number.isSafeInteger(d?.n)||d.n<0||
-          !Number.isSafeInteger(d.wins)||!Number.isFinite(d.net)){
-          status('等待云端数据更新');return;
+          !Number.isSafeInteger(d.wins)||!Number.isFinite(d.net)||!positionOK(d.position)){
+          flight=null;
+          status('等待 V'+version+' 云端数据更新');return;
        }
        const today=Math.floor((data.heartbeat+28800)/day)*day-28800;
        if(picked.max!==date(today)){
@@ -3691,15 +3713,16 @@ const autoCloud=(()=>{
        }
        const until=fixed!==null?fixed+day:span===-1?today:today+day;
        const from=until-Math.abs(span)*day;
+       const book=books.get(version);
        const previous=book?.since===since&&book.from===from&&book.until===until&&book.through<=d.n?book:null;
-       if(flight&&(flight.since!==since||flight.from!==from||flight.until!==until))flight=null;
+       if(flight&&(flight.version!==version||flight.since!==since||flight.from!==from||flight.until!==until))flight=null;
        if(previous?.through===d.n){
-          status('');render(d);return;
+          status('');render(previous,d);return;
        }
        if(Date.now()<retryAt){status('明细暂未核对完成，稍后自动重试');return}
        status('正在同步模拟成交…');
        if(flight||document.hidden||$('autoHoldings').hidden)return;
-       const range=flight={since,from,until};
+       const range=flight={version,since,from,until};
        collect(range,d,previous).catch(()=>{if(flight===range)retryAt=Date.now()+15000}).finally(()=>{
           if(flight!==range)return;
           flight=null;rendered='';

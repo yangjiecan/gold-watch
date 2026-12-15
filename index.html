@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=096d9c5a2e">
+<link rel="stylesheet" href="style.css?v=fb589a513f">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -69,11 +69,11 @@
    <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
    <p id="dvSeven" hidden>V7 与 V4 同时、同价、同方向模拟开仓，沿用 V6 分段锁盈。遇到震荡、突破不足、B 同向、箱体突破、5 分钟趋势未确认，或连续亏损两笔后的 30 分钟内，止盈目标收至初始风险的 60%，照常开仓。</p>
   </div>
-  <p>V4、V7 共用入场信号，按各自的止盈止损分别提醒。V5、V6 只做静默对照。跟单核对和分时统计只计 V4。</p>
+  <p>V4、V7 共用入场信号，按各自的止盈止损分别提醒。V5、V6 只做静默对照。跟单核对仅计 V4，分时统计可切换版本。</p>
  </details>
- <details id="dHours">
+ <details id="dHours" data-dv="4">
   <summary>
-   <span class="dhTitle"><span id="dhTitleText">V4 今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
+   <span class="dhTitle"><span id="dhSource">V4</span><span id="dhTitleText">今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
    <span id="dhStatus" role="status">正在读取模拟成交…</span>
    <span id="dhTotals" hidden>
     <span>下单<b id="dhCount">—</b></span>
@@ -84,6 +84,10 @@
    <span class="dhAction"><span>查看各小时</span><span>收起时段</span></span>
   </summary>
   <div class="dhTools">
+   <div id="dhVersion" role="group" aria-label="分时统计版本">
+    <button type="button" data-version="4" aria-pressed="true" aria-controls="dhDetail dhTotals"></button>
+    <button type="button" data-version="7" aria-pressed="false" aria-controls="dhDetail dhTotals"></button>
+   </div>
    <div id="dhPeriod" role="group" aria-label="按北京开仓日筛选">
     <button type="button" data-dh-days="1" aria-pressed="true">今天</button>
     <button type="button" data-dh-days="-1" aria-pressed="false">昨天</button>
@@ -631,5 +635,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=37c90ba302"></script>
+<script src="app.js?v=46adda7bb2"></script>
 </body></html>
