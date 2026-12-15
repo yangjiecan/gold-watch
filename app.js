@@ -2604,7 +2604,8 @@ const autoCloud=(()=>{
     }
     function draw(now){
        const {followers}=snapshot;
-       const fresh=followers.map(r=>r.source!=='waiting'&&r.asOf<=now+10&&now-r.asOf<(r.source==='mt4'?15:10));
+       const fresh=followers.map(r=>(r.source==='mt4'||(r.source==='estimate'&&r.quoteSource==='Exness'&&
+         ['XAUUSD','XAUUSDm'].includes(r.quoteInstrument)))&&r.asOf<=now+10&&now-r.asOf<(r.source==='mt4'?15:10));
        const key=fresh.join();
        if(signature===key)return;
        signature=key;
@@ -2618,7 +2619,7 @@ const autoCloud=(()=>{
           line(item,'b',fresh[i]?signed(r.amount)+' '+r.currency:'待更新',fresh[i]?tone(r.amount):'');
           const sides=[r.longCount?'多 '+r.longCount+' 笔':'',r.shortCount?'空 '+r.shortCount+' 笔':''].filter(Boolean);
           line(item,'small',sides.join(' · '));
-          const source=r.source==='mt4'?'MT4 实报':'ScoreCM 预估';
+          const source=r.source==='mt4'?'MT4 实报':r.quoteSource+' 预估 · '+r.quoteInstrument;
           line(item,'small',fresh[i]?source+' · '+quoteTime(r.asOf).slice(-8):'暂无有效浮盈',
              fresh[i]&&r.source==='estimate'?'dfEstimate':'');
        });
