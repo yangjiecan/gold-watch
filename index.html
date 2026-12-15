@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=650974dd1a">
+<link rel="stylesheet" href="style.css?v=728edbc424">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -34,7 +34,7 @@
 <section id="autoHoldings" hidden tabindex="-1" aria-labelledby="holdingTitle">
  <div class="holdingBar">
   <h2 id="holdingTitle"><span>D</span> 策略持仓</h2>
-  <span class="holdingSource">1 分钟 · 云端模拟</span>
+  <span class="holdingSource">1 分钟 · V4 · 云端模拟</span>
   <span id="holdingCount" role="status">连接中</span>
   <span id="holdingTime"></span>
   <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
@@ -62,9 +62,11 @@
   <div id="dvDetail" hidden>
    <p id="dvSince"></p>
    <div id="dvCards"></div>
+   <p id="dvPrevious" hidden></p>
    <p id="dvRule"></p>
+   <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
   </div>
-  <p>两版独立模拟，每笔平仓更新胜率，每 5 笔复盘。只有正式版用于开平仓提醒和跟单核对，确认后才切换。</p>
+  <p>每笔平仓更新胜率，每 5 笔复盘。仅 V4 用于开平仓提醒和跟单核对，静默版需确认后才切换。</p>
  </details>
  <details id="dHours">
   <summary>
@@ -626,5 +628,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=ff32a6f916"></script>
+<script src="app.js?v=189f17b8c1"></script>
 </body></html>

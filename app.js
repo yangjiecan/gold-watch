@@ -2955,6 +2955,22 @@ const autoCloud=(()=>{
     if(!Number.isFinite(mark))return {};
     return {mark,floating:Math.round((mark-p.entry)*p.side*10000)/10000};
  }
+ function profitFields(parent,p,showCurrent){
+    const wrap=line(parent,'div','','profitFields');
+    const ready=Number.isFinite(p.floating);
+    const fields=[['最高浮盈',p.peakProfit]];
+    if(showCurrent)fields.push(['当前浮盈',p.floating]);
+    fields.push(['已回吐金额',p.giveback],['当前保护利润',p.protectedProfit]);
+    for(const [label,value] of fields){
+       const item=line(wrap,'div','');
+       line(item,'span',label);
+       const inactive=label==='当前保护利润'&&p.protected===false;
+       const giveback=label==='已回吐金额';
+       const shown=ready&&Number.isFinite(value)&&!inactive;
+       line(item,'b',shown?(giveback?fmt(value):signed(value)):ready&&inactive?'未启动':'—',
+          shown?(giveback&&value>0?'down':tone(value)):'');
+    }
+ }
  function holdingRow(list,holding,quoteOK){
     const {period,p,label}=holding;
     const row=document.createElement('article'),head=document.createElement('div');
@@ -2975,9 +2991,13 @@ const autoCloud=(()=>{
        row.append(cell);
     }
     const pnl=document.createElement('div');pnl.className='holdingPnl';
-    line(pnl,'span',featured?'浮动盈亏 · 美元':'浮盈亏 / 美元');
+    line(pnl,'span',featured?'当前浮盈 · 美元':'浮盈亏 / 美元');
     line(pnl,'b',Number.isFinite(floating)?signed(floating):'待报价',tone(floating));
     row.append(pnl);list.append(row);
+    if(featured){
+       profitFields(list,{...p,floating},false);
+       line(list,'p','按云端采样计算，回吐最多计至最高浮盈。保护利润是止损线估值，实际成交可能更低。','profitHint');
+    }
  }
  // 同期对照单独显示。两版都来自本轮空仓起跑的账本，不接入持仓图层或提醒。
  const challenge=$('challenge'),challengeTabs=$('challengeTabs');
@@ -3265,14 +3285,16 @@ const autoCloud=(()=>{
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
  // 同期对照只读两个独立账本，绝不把静默仓放入 activeD、提醒或跟单联动。
  let compared='';
- function showDVersions(unavailable){
+ function showDVersions(unavailable,quoteOK){
     const comparison=data?.challenge?.dVersions;
     const section=$('dVersions');
     section.hidden=comparison===undefined&&!unavailable;
     if(section.hidden)return;
-    const rows=[comparison?.baseline,comparison?.trial];
+    const joint=comparison?.sinceV6;
+    const v=joint??comparison;
+    const rows=joint?[v.baseline,v.trial,v.v6]:[v?.baseline,v?.trial];
     const valid=comparison?.period===60&&comparison.id==='D'&&Number.isSafeInteger(comparison.startedAt)&&
-       Number.isSafeInteger(comparison.currentVersion)&&Number.isSafeInteger(comparison.candidateVersion)&&
+       Number.isSafeInteger(v.startedAt)&&Number.isSafeInteger(comparison.currentVersion)&&Number.isSafeInteger(comparison.candidateVersion)&&
        rows.every(r=>Number.isSafeInteger(r?.n)&&r.n>=0&&Number.isSafeInteger(r.wins)&&r.wins>=0&&r.wins<=r.n&&
           Number.isFinite(r.net)&&Number.isFinite(r.drawdown));
     const wait=unavailable||!valid;
@@ -3282,16 +3304,24 @@ const autoCloud=(()=>{
        text('dvStatus',!unavailable&&comparison===null?'等待正式版空仓后开始对照':'等待云端更新');
        return;
     }
-    const v=comparison;
-    text('dvSince','北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 同期累计 · 美元 · 不受下方日期筛选影响');
-    const key=[v.startedAt,v.currentVersion,v.candidateVersion,...rows.flatMap(r=>
-       [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.recent?.through])].join('/');
+    const labels=['V'+comparison.currentVersion+' 正式','V'+comparison.candidateVersion+' 静默','V6 静默'];
+    const key=[v.startedAt,rows.length,quoteOK,...rows.flatMap(r=>
+       [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.position?.floating,r.position?.peakProfit,
+        r.position?.protectedProfit,r.position?.stage,r.filtered,r.recent?.through])].join('/');
     if(key===compared)return;
     compared=key;
+    section.classList.toggle('dvThree',!!joint);
+    text('dvSince',(joint?'三版同期':'V4 / V5 同期')+' · 北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 美元 · 不受下方日期筛选影响');
+    $('dvPrevious').hidden=!joint;
+    $('dvSix').hidden=!joint;
+    if(joint){
+       const previous=r=>r.wins+' 胜 / '+r.n+' 笔（'+rate(r.wins,r.n)+'）';
+       text('dvPrevious','原两版累计 · 北京 '+quoteTime(comparison.startedAt)+' 起　V4 '+previous(comparison.baseline)+'　V5 '+previous(comparison.trial));
+    }
     const rates=$('dvRates'),cards=$('dvCards');
     rates.replaceChildren();cards.replaceChildren();
     rows.forEach((r,i)=>{
-       const label=i?'V'+v.candidateVersion+' 静默':'V'+v.currentVersion+' 正式';
+       const label=labels[i];
        const group=line(rates,'span','','dvScore');
        line(group,'span',label,'dvLabel');
        line(group,'b',rate(r.wins,r.n));
@@ -3299,17 +3329,21 @@ const autoCloud=(()=>{
        const card=line(cards,'article','');
        const title=line(card,'div','','dvRow');
        line(title,'strong',label);
-       line(title,'span',(r.position?'模拟持仓中':'空仓')+' · 中断 '+r.interrupted+' 笔');
+       const stage=r.position?.stage;
+       const state=r.position?(quoteOK?(stage?'第 '+stage+' 档保护':'模拟持仓中'):'报价待更新'):'空仓';
+       line(title,'span',state+' · 中断 '+r.interrupted+' 笔');
        const money=line(card,'div','','dvRow');
        const net=line(money,'span','已平仓盈亏 ');
        line(net,'b',r.n?signed(r.net):'—',tone(r.net));
        const dd=line(money,'span','最大回撤 ');
        line(dd,'b',r.n?fmt(r.drawdown):'—');
+       if(r.position&&quoteOK)profitFields(card,r.position,true);
+       if(i===2&&r.filters)line(card,'p','额外过滤 · 震荡 '+r.filters.chop+' 次 · 突破不足 '+r.filters.weak+' 次 · 缺数据 '+r.filters.data+' 次');
        const batch=r.recent;
        const last=batch?'第 '+(batch.through-4)+'–'+batch.through+' 笔 · '+batch.wins+' 胜 · '+signed(batch.net)+' 美元':'等待首组复盘';
        line(card,'p',last+'　'+(batch?'下一组':'本组')+' '+r.n%5+'/5');
     });
-    text('dvRule',v.rule);
+    text('dvRule',comparison.rule+(joint?'':' V6 等待共同空仓后开始对照。'));
  }
  // 只汇总现版 1 分钟 D，按北京开仓自然日筛选。同一时段跨天合并。
  const hourlyD=(()=>{
@@ -3920,7 +3954,7 @@ const autoCloud=(()=>{
     entryAlerts.expire();
     showHoldings(missing,lag,quoteOK);
     follow.update();
-    showDVersions(error||missing||lag);
+    showDVersions(error||missing||lag,quoteOK);
     hourlyD.show(error||missing||lag);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
@@ -3969,7 +4003,8 @@ const autoCloud=(()=>{
     if($('autoCloud').hidden){follow.pause();entryAlerts.reset();return}
     if(document.hidden&&!entryAlerts.background())return;
     paint();
-    const active=hasPositions()||data?.challenge?.dVersions?.trial?.position;
+    const versions=data?.challenge?.dVersions;
+    const active=hasPositions()||versions?.trial?.position||versions?.sinceV6?.v6?.position;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(Date.now()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;
