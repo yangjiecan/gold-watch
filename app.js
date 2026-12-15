@@ -34,6 +34,7 @@ let tab='live',mode=cfg.feed,view=null,at=1796738040,count=72,pageIndex=0,playin
 const onlyD=true;
 let audioCtx,toastTimer,timer,seq=0,pending=false,received=0,online=true;
 let practicePlayback=false;
+const marketClock=()=>window.GoldCloud?.clock?.()??Date.now();
 const opened=Date.now()/1000;
 const minute=60;
 const fmt=(v,len=3)=>Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:len,maximumFractionDigits:len}):'—';
@@ -387,7 +388,7 @@ function renderMacroTile(id,bar,empty){
 }
 let displayedContext=null;
 function renderMacro(s,t,fresh,replay,direction){
- const matching=fresh&&Math.floor(Date.now()/300000)===Math.floor(t/300);
+ const matching=fresh&&Math.floor(marketClock()/300000)===Math.floor(t/300);
  const ctx=replay||matching?macroAt(s,t):null;
  displayedContext=ctx;
  const empty=s?.status==='closed'?'休市':'待更新';
@@ -520,7 +521,7 @@ $('retryChart').onclick=()=>{
 };
 function drawHigher(asOf,span){
  const replay=mode==='replay',last=view.bars.at(-1);
- const fresh=online&&view.status==='open'&&!view.waitingForBar&&Math.abs(Date.now()/1000-asOf)<=10;
+ const fresh=online&&view.status==='open'&&!view.waitingForBar&&Math.abs(marketClock()/1000-asOf)<=10;
  const liveBar=fresh&&last?.t===Math.floor(asOf/300)*300?{...last,observedAt:asOf}:null;
  const current=GoldContext.candles(view.bars,referencePeriod,asOf,{liveBar,replay});
  const {bars,zones}=higherLayers(current,referencePeriod,asOf);
@@ -1040,15 +1041,15 @@ function renderLedger(period,summary){
 }
 $('ledgerFilter').onchange=()=>{
  ledgerLimit=5;
- renderLedger(chartSeconds,liveSummary(chartSeconds,Date.now()/1000));
+ renderLedger(chartSeconds,liveSummary(chartSeconds,marketClock()/1000));
 };
 $('ledgerMore').onclick=()=>{
  ledgerLimit+=10;
- renderLedger(chartSeconds,liveSummary(chartSeconds,Date.now()/1000));
+ renderLedger(chartSeconds,liveSummary(chartSeconds,marketClock()/1000));
 };
 function paintLiveReview(period,s,fresh){
  const short=period===60;
- const summary=liveSummary(period,Math.floor(Date.now()/1000));
+ const summary=liveSummary(period,Math.floor(marketClock()/1000));
  const {local,zones,entries,counts,total,wins,net,skipped}=summary;
  if(ledgerPeriod!==period){
     ledgerPeriod=period;ledgerLimit=5;$('ledgerFilter').value='all';
@@ -1126,7 +1127,7 @@ function loadBook(period){
  if(!guideSource)return record;
  try{
    const saved=JSON.parse(sessionStorage.getItem(guideKey+'-'+period));
-   const p=saved?.p,now=Date.now()/1000;
+   const p=saved?.p,now=marketClock()/1000;
    if(Number.isSafeInteger(saved?.seen)&&saved.seen<=now&&now-saved.seen<7200){
       record.seen=saved.seen;
       if(typeof saved.rejected==='string')record.rejected=saved.rejected;
@@ -1335,7 +1336,7 @@ function showGuideNumbers(s,z,p,active){
 $('otherGuide').onclick=()=>document.querySelector('[data-seconds="'+(chartSeconds===60?300:60)+'"]').click();
 $('tradeReview').ontoggle=()=>{
  if($('tradeReview').open){
-   paintLiveReview(chartSeconds,view,online&&GoldTrade.fresh(view,Math.floor(Date.now()/1000)));
+   paintLiveReview(chartSeconds,view,online&&GoldTrade.fresh(view,Math.floor(marketClock()/1000)));
  }
 };
 
@@ -1375,7 +1376,7 @@ function renderTradeGuide(){
  const visible=tab==='live'&&mode==='public';
  $('orderCheck').hidden=$('tradeStrip').hidden=$('decisionContext').hidden=!visible;
  $('signalTitle').textContent=visible?periodText(chartSeconds)+(chartSeconds===60?'观察':'交易提示'):'当前预警';
- const s=view,now=Math.floor(Date.now()/1000);
+ const s=view,now=Math.floor(marketClock()/1000);
  const fresh=mode==='public'&&online&&GoldTrade.fresh(s,now);
  const state=mode==='public'?updatePlans(s,now,fresh):{};
  renderNextCandle(s,now,fresh);
@@ -1545,7 +1546,7 @@ function switchPage(next){
        if(mode==='public')for(const period of periods){
           const p=guideBook.get(period).p;
           if(!p||p.finished)continue;
-          endInterrupted(period,p,Math.floor(Date.now()/1000));
+          endInterrupted(period,p,Math.floor(marketClock()/1000));
           persistBook(period);
        }
        if(feed==='replay'&&paper.replayOpen())at=paper.replayOpen().last;
@@ -1943,7 +1944,7 @@ const paper=(()=>{
     if(now-first.seen<=10&&engine.valid('live',first,now))return first;
  }
  function source(kind,p){
-    const now=kind==='live'?Math.floor(Date.now()/1000):view?.now;
+    const now=kind==='live'?Math.floor(marketClock()/1000):view?.now;
     if(!view||!online||kind!=='live')quotes.length=0;
     if(!view||!online)return {now};
     if(kind==='live')return {q:liveQuote(now),now};
@@ -2190,7 +2191,7 @@ const paper=(()=>{
  function prefillPlan(){
     const p=guideBook.get(300)?.p;
     if(!p||p.gap||p.finished||p.noEntry||previewSelected||chartSeconds!==300||referencePeriod||
-       Date.now()/1000>=p.zone.confirmedAt+15)return null;
+       marketClock()/1000>=p.zone.confirmedAt+15)return null;
     return p;
  }
  function estimate(kind,p,q,now){
@@ -2608,7 +2609,7 @@ const autoCloud=(()=>{
     function update(){
        if(!port||!ready)return;
        if(document.hidden||$('autoHoldings').hidden)return pause();
-       const now=Date.now()/1000,d=activeD();
+       const now=marketClock()/1000,d=activeD();
        if(error||!d||Math.abs(now-data.heartbeat)>55||(d.position&&
           (data.market!=='open'||Math.abs(now-data.quoteTime)>10)))return pause('云端数据待核对，已暂停跟单统计');
        if(!d.position)return pause('D 当前空仓 · 暂无跟单核对');
@@ -2881,7 +2882,7 @@ const autoCloud=(()=>{
        box.rows=Array.from(byKey.values()).filter(r=>r.at>now-7*86400).sort((a,b)=>b.at-a.at).slice(0,1000);
     }
     function deliver(page,source){
-       const box=loadBox(),now=Date.now()/1000;
+       const box=loadBox(),now=marketClock()/1000;
        if(page){
           if(box.since>page.since)return;
           if(box.since!==page.since){
@@ -2937,7 +2938,7 @@ const autoCloud=(()=>{
        syncing=true;
        try{
           if(!m?.since){
-             if(source.market==='open'&&Math.abs(Date.now()/1000-source.quoteTime)<=10)await commit(null,source);
+             if(source.market==='open'&&Math.abs(marketClock()/1000-source.quoteTime)<=10)await commit(null,source);
              return;
           }
           const after=inbox.since===m.since?inbox.after:0;
@@ -4017,7 +4018,7 @@ const autoCloud=(()=>{
     }
  };
  function paint(){
-    const now=Date.now()/1000,b=data?.books?.[selected];
+    const now=marketClock()/1000,b=data?.books?.[selected];
     const missing=!data||!data.heartbeat;
     const closed=data?.market==='closed';
     const lag=!missing&&(now-data.heartbeat>(closed?105:55)||data.heartbeat>now+10);
@@ -4086,7 +4087,7 @@ const autoCloud=(()=>{
     const versions=data?.challenge?.dVersions;
     const active=hasPositions()||versions?.trial?.position||versions?.sinceV6?.v6?.position||versions?.sinceV7?.v7?.position;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
-    const sec=Math.floor(Date.now()/1000)%60;
+    const sec=Math.floor(marketClock()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;
     if(Date.now()-updated>=interval)request();
  }

@@ -490,11 +490,22 @@ const GoldCloud = (() => {
   const source = 'Exness · WebSocket';
   let exness = false, instrument, lastTime = 0;
 
+  // 用服务端独立的响应时间校对本机时钟。绝不以报价时间校时，否则会把过期行情判为实时。
+  let offsetMs=0;
+  const clock=()=>Date.now()+offsetMs;
   async function market(suffix='') {
+    const sent=Date.now();
     const res = await fetch(endpoint+suffix, {cache:'no-store', redirect:'error',
       credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(6500)});
     if (!res.ok) throw Error('行情服务暂不可用');
-    return res.json();
+    const received=Date.now();
+    const data=await res.json();
+    const elapsed=received-sent;
+    if(!suffix && Number.isSafeInteger(data?.serverMs) && elapsed>=0 && elapsed<2500){
+      const skew=Math.round(data.serverMs-(sent+received)/2);
+      if(Math.abs(skew)<=60000)offsetMs=skew;
+    }
+    return data;
   }
 
   function prices(b) {
@@ -533,7 +544,7 @@ const GoldCloud = (() => {
       stamp = '';
     }
     const {time,bid,ask,symbol} = data;
-    const now = Math.floor(Date.now()/1000);
+    const now = Math.floor(clock()/1000);
     if (data.market!=='open' || symbol!=='XAUUSD' || !/^XAUUSD[\w.-]{0,5}$/.test(data.instrument) ||
         (instrument && instrument!==data.instrument) || !Number.isSafeInteger(time) ||
         time>now || now-time>10 || time<lastTime || !Number.isFinite(bid) ||
@@ -573,7 +584,7 @@ const GoldCloud = (() => {
   }
   async function update() {
     const value = await poll();
-    const now = Math.floor(Date.now()/1000);
+    const now = Math.floor(clock()/1000);
     const bars = build(value.bars);
     if (exness) for (const b of bars) b.source = source;
     const closed = bars.slice(0,-1);
@@ -621,7 +632,7 @@ const GoldCloud = (() => {
     if (!inFlight) inFlight = update().finally(()=>{inFlight=null;});
     return inFlight;
   }
-  return {state, higher, get exness(){return exness;}, stats:async()=> (await replay()).stats};
+  return {state, higher, clock, get exness(){return exness;}, stats:async()=> (await replay()).stats};
 })();
 
 window.GoldCloud=GoldCloud;
