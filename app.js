@@ -9,6 +9,8 @@ const paths={
  radar:'M20 6a10 10 0 1 1-5-3.5M17 10a5.4 5.4 0 1 1-4-3.3M12 12l8-9M11 12a1 1 0 1 1 2 0 1 1 0 1 1-2 0Z',
  sound:'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8m3-11q6 7 0 14',
  layers:'m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
+ dGuard:'M12 2 3.5 5.5V11c0 5.3 3.6 8.9 8.5 11 4.9-2.1 8.5-5.7 8.5-11V5.5L12 2ZM8 12h8',
+ dSteps:'M2 20v-5h6v-5h6V4h7v16H2ZM8 15v5M14 10v10',
  down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',
  reset:'M4 9a8.5 8.5 0 1 1-.1 6M4 3v6h6',
  plus:'M5 12h14M12 5v14',minus:'M5 12h14',
@@ -2553,11 +2555,16 @@ const autoCloud=(()=>{
  const sameEntry=(a,b)=>!!a&&!!b&&a.start===b.start&&a.entry===b.entry&&a.side===b.side;
  const durationText=seconds=>(seconds>=60?Math.floor(seconds/60)+' 分 ':'')+seconds%60+' 秒';
  const versionName=v=>v===7?'分段锁盈':'动态止损';
- function versionTag(parent,v){
-    const tag=line(parent,'span','V'+v+' '+versionName(v),'versionTag');
+ function versionTag(parent,v,caption=versionName(v)){
+    const tag=line(parent,'span','','versionTag');
     tag.dataset.dv=v;
+    const code=line(tag,'span','','versionCode');
+    code.innerHTML=icon(v===7?'dSteps':'dGuard',22);
+    code.append('V'+v);
+    tag.append(' '+caption);
     return tag;
  }
+ for(const version of [4,7])versionTag($('dReminder'),version);
  let holdings=[],holdingKey='';
  const checks=[],composite=null;
  const hasPositions=()=>holdings.length>0;
@@ -3080,7 +3087,7 @@ const autoCloud=(()=>{
           shown?(giveback&&value>0?'down':tone(value)):'');
     }
  }
- function holdingRow(list,holding,quoteOK){
+ function holdingRow(list,holding,quoteOK,other){
     const {period,p,label}=holding;
     const row=document.createElement('article'),head=document.createElement('div');
     row.className='holdingRow';head.className='holdingIdentity';
@@ -3092,9 +3099,11 @@ const autoCloud=(()=>{
     line(head,'span',(featured?'北京 ':'')+quoteTime(p.start)+' 开仓');
     row.append(head);
     const {mark,floating}=holdingQuote(p,quoteOK);
-    for(const [title,value] of [['开仓价',p.entry],[long?'现价 · 卖出':'现价 · 买入',mark],['止盈价',p.take],['止损价',p.stop]]){
+    for(const [title,value,field] of [['开仓价',p.entry],[long?'现价 · 卖出':'现价 · 买入',mark],['止盈价',p.take,'take'],['止损价',p.stop,'stop']]){
        const cell=document.createElement('div');cell.className='holdingPrice';
-       line(cell,'span',title);line(cell,'b',fmt(value));
+       const differs=field&&sameEntry(p,other)&&Number.isFinite(other[field])&&other[field]!==value;
+       if(differs)cell.classList.add('diffPrice');
+       line(cell,'span',differs?title+' · 不同':title);line(cell,'b',fmt(value));
        const initial=title==='止损价'?p.initialStop:title==='止盈价'?p.initialTake:null;
        if(Number.isFinite(initial)&&initial!==value)line(cell,'span','初始 '+fmt(initial),'holdingInitial');
        row.append(cell);
@@ -3122,10 +3131,12 @@ const autoCloud=(()=>{
        }
        if(h){
           const stage=h.p.stage;
-          const note=version===7&&book.caution?'缩短止盈 · '+book.caution:
-             version===7&&stage?'第 '+stage+' 档保护':'持仓中';
-          line(head,'span',note,'liveVersionState');
-          holdingRow(tile,h,quoteOK);
+          line(head,'span','持仓中','liveVersionState');
+          holdingRow(tile,h,quoteOK,other);
+          if(version===7&&(book.caution||stage)){
+             const notes=[stage?'第 '+stage+' 档保护':'',book.caution?'缩短止盈 · '+book.caution:''];
+             line(tile,'div',notes.filter(Boolean).join('　'),'liveRuleNote');
+          }
        }else{
           const matched=sameEntry(last,other);
           line(head,'span',matched?'已平仓':'空仓','liveVersionState');
@@ -3145,8 +3156,11 @@ const autoCloud=(()=>{
        }
     }
     let note='';
-    if(sameEntry(v4,v7))note='同一入场信号，两版分别跟踪退出。'+
-       (v4.take!==v7.take?'两版止盈价不同。':'')+(v4.stop!==v7.stop?'两版止损价不同。':'');
+    if(sameEntry(v4,v7)){
+       const gaps=[['止盈','take'],['止损','stop']].filter(([,k])=>v4[k]!==v7[k])
+          .map(([title,k])=>title+'价相差 '+fmt(Math.abs(v4[k]-v7[k])));
+       note='同一入场信号，两版分别平仓。'+(gaps.length?gaps.join('，')+' 美元/盎司。':'');
+    }
     else if(sameEntry(v4,last7))note='V7 已平仓，V4 仍在持仓。';
     else if(sameEntry(v7,last4))note='V4 已平仓，V7 仍在持仓。';
     else if(!v4&&!v7&&sameEntry(last4,last7)){
@@ -3511,12 +3525,13 @@ const autoCloud=(()=>{
        const label=labels[i];
        const group=line(rates,'span','','dvScore');
        group.dataset.dv=version;
-       line(group,'span',label,'dvLabel');
+       if(i===0||i===3)versionTag(group,version,'提醒').classList.add('dvLabel');
+       else line(group,'span',label,'dvLabel');
        line(group,'b',rate(r.wins,r.n));
        line(group,'small',r.wins+' 胜 / '+r.n+' 笔');
        const card=line(cards,'article','');
        card.dataset.dv=version;
-       const title=line(card,'div','','dvRow');
+       const title=line(card,'div','','dvRow dvHeading');
        if(i===0||i===3)versionTag(title,version);
        else line(title,'strong',label);
        const stage=r.position?.stage;
