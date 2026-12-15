@@ -67,9 +67,9 @@
    <p id="dvPrevious" hidden></p>
    <p id="dvRule"></p>
    <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
-   <p id="dvSeven" hidden>V7 与 V4 同时、同价、同方向模拟开仓，沿用 V6 分段锁盈。遇到震荡、突破不足、B 同向、箱体突破、5 分钟趋势未确认，或连续亏损两笔后的 30 分钟内，止盈目标收至初始风险的 60%，照常开仓。</p>
+   <p id="dvSeven" hidden>V7 空仓时，遇到新的合格信号即可独立模拟开仓，无需等待 V4 平仓。V7 沿用 V6 分段锁盈。遇到震荡、突破不足、B 同向、箱体突破、5 分钟趋势未确认，或连续亏损两笔后的 30 分钟内，止盈目标收至初始风险的 60%，照常开仓。</p>
   </div>
-  <p>V4、V7 共用入场信号，按各自的止盈止损分别提醒。V5、V6 只做静默对照。跟单核对仅计 V4，分时统计可切换版本。</p>
+  <p>V4、V7 共用信号条件，各自最多持有一笔，独立开平仓并分别提醒。V5、V6 只做静默对照。跟单核对仅计 V4，分时统计可切换版本。</p>
  </details>
  <details id="dHours" data-dv="4">
   <summary>
@@ -635,5 +635,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=46adda7bb2"></script>
+<script src="app.js?v=46220d52b6"></script>
 </body></html>

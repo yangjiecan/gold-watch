@@ -2774,8 +2774,8 @@ const autoCloud=(()=>{
     function stillOpen(e){
        if(e.kind!=='close'||error||data?.market!=='open'||data.quoteTime<e.finished||
           Math.abs(marketClock()/1000-data.quoteTime)>10)return '';
-       const other=holdings.find(h=>h.version!==versionOf(e)&&sameEntry(h.p,e));
-       return other?'V'+other.version+' 仍在持仓':'';
+       const other=holdings.find(h=>h.version!==versionOf(e));
+       return other?'V'+other.version+(sameEntry(other.p,e)?' 仍在持仓':' 另有独立持仓'):'';
     }
     const outcome=e=>e.net===0?'持平':(e.net>0?'盈利 ':'亏损 ')+fmt(Math.abs(e.net))+' 美元';
     function versionLine(article,e,late){
@@ -2832,7 +2832,7 @@ const autoCloud=(()=>{
           line(article,'div',summary(r));
           if(!close&&versionOf(e)===7&&e.caution)line(article,'small','缩短止盈 · '+e.caution);
        }
-       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'同一入场信号，按版本分别平仓。仅为模拟，持仓以最新状态为准。');
+       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'V4、V7 独立开平仓，请核对版本和方向。仅为模拟，持仓以最新状态为准。');
        banner.hidden=false;
     }
     function announce(rows){
@@ -3161,6 +3161,7 @@ const autoCloud=(()=>{
           .map(([title,k])=>title+'价相差 '+fmt(Math.abs(v4[k]-v7[k])));
        note='同一入场信号，两版分别平仓。'+(gaps.length?gaps.join('，')+' 美元/盎司。':'');
     }
+    else if(v4&&v7)note='两版来自不同信号，V4 '+(v4.side===1?'做多':'做空')+'，V7 '+(v7.side===1?'做多':'做空')+'。请分别核对止盈止损。';
     else if(sameEntry(v4,last7))note='V7 已平仓，V4 仍在持仓。';
     else if(sameEntry(v7,last4))note='V4 已平仓，V7 仍在持仓。';
     else if(!v4&&!v7&&sameEntry(last4,last7)){
@@ -3502,7 +3503,7 @@ const autoCloud=(()=>{
        const volume=$('dvVolume');
        volume.replaceChildren();
        line(volume,'strong','V4 开仓 '+count+' 笔　V7 开仓 '+actual+' 笔');
-       line(volume,'span',count===actual?(count?'开仓数一致':'等待首笔开仓'):'开仓数有差异，请核对',count===actual?'':'down');
+       line(volume,'span',count===actual?(count?'开仓数一致':'等待首笔开仓'):'两版独立开仓，笔数可以不同');
        if(v.baseline.n&&v.baseline.n===v.v7.n){
           const diff=Math.round((v.v7.net-v.baseline.net)*1000)/1000;
           line(volume,'strong','同期已平仓盈亏差（V7 − V4） '+signed(diff)+' 美元',tone(diff));
