@@ -3134,8 +3134,9 @@ const autoCloud=(()=>{
           const stage=h.p.stage;
           line(head,'span','持仓中','liveVersionState');
           holdingRow(tile,h,quoteOK,other);
-          if(version===7&&(book.caution||stage)){
-             const notes=[stage?'第 '+stage+' 档保护':'',book.caution?'缩短止盈 · '+book.caution:''];
+          if(version===7&&(book.checkAt||book.caution||stage)){
+             const notes=book.checkAt?['快速止盈 30%','满 5 分钟检查一次，未盈利则退出']:
+                [stage?'第 '+stage+' 档保护':'',book.caution?'缩短止盈 · '+book.caution:''];
              line(tile,'div',notes.filter(Boolean).join('　'),'liveRuleNote');
           }
        }else{
@@ -3487,15 +3488,16 @@ const autoCloud=(()=>{
     }
     const labels=['V4 提醒','V'+comparison.candidateVersion+' 静默','V6 静默','V7 提醒'];
     const entries=r=>r.entries??(r.n+r.interrupted+Number(!!r.position));
-    const cautious=four?.v7.cooldownUntil>data.heartbeat;
-    const key=[v.startedAt,rows.length,quoteOK,cautious,...rows.flatMap(r=>
+    const quickSince=four?.v7.quickExitSince;
+    const key=[v.startedAt,rows.length,quoteOK,quickSince,...rows.flatMap(r=>
        [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.position?.floating,r.position?.peakProfit,
         r.position?.protectedProfit,r.position?.stage,r.filtered,r.recent?.through,r.shortened,r.caution,r.entries])].join('/');
     if(key===compared)return;
     compared=key;
     section.classList.toggle('dvThree',!!three&&!four);
     section.classList.toggle('dvFour',!!four);
-    text('dvSince',(four?'四版同期':three?'三版同期':'V4 / V5 同期')+' · 北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 美元 · 不受下方日期筛选影响');
+    text('dvSince',(four?'四版同期':three?'三版同期':'V4 / V5 同期')+' · 北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 美元 · 不受下方日期筛选影响'+
+       (quickSince?'。V7 新规则自北京 '+stamp(quickSince).slice(0,19)+' 起用于新仓，累计统计含旧单。':''));
     $('dvVolume').hidden=!four;
     $('dvSeven').hidden=!four;
     $('dvEarlier').hidden=!four||!three;
@@ -3548,8 +3550,8 @@ const autoCloud=(()=>{
        if(r.position&&quoteOK)profitFields(card,r.position,true);
        if(i===2&&r.filters)line(card,'p','额外过滤 · 震荡 '+r.filters.chop+' 次 · 突破不足 '+r.filters.weak+' 次 · 缺数据 '+r.filters.data+' 次');
        if(i===3){
-          const note=r.position?(r.caution?'本单缩短止盈 · '+r.caution:'本单维持原止盈'):'缩短止盈 '+r.shortened+' 笔';
-          line(card,'p',note+(cautious?' · 连亏保护至北京 '+quoteTime(r.cooldownUntil):''));
+          const legacy=r.position&&!r.checkAt;
+          line(card,'p',legacy?'本单沿用开仓时的退出规则':'初始风险的 20% 启动保护 · 30% 止盈');
        }
        const batch=r.recent;
        const last=batch?'第 '+(batch.through-4)+'–'+batch.through+' 笔 · '+batch.wins+' 胜 · '+signed(batch.net)+' 美元':'等待首组复盘';
