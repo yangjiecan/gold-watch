@@ -3263,6 +3263,54 @@ const autoCloud=(()=>{
  }
  let year='all',experiment=null,comparisonKey='';
  const rate=(wins,n)=>n?(wins*100/n).toFixed(1)+'%':'—';
+ // 同期对照只读两个独立账本，绝不把静默仓放入 activeD、提醒或跟单联动。
+ let compared='';
+ function showDVersions(unavailable){
+    const comparison=data?.challenge?.dVersions;
+    const section=$('dVersions');
+    section.hidden=comparison===undefined&&!unavailable;
+    if(section.hidden)return;
+    const rows=[comparison?.baseline,comparison?.trial];
+    const valid=comparison?.period===60&&comparison.id==='D'&&Number.isSafeInteger(comparison.startedAt)&&
+       Number.isSafeInteger(comparison.currentVersion)&&Number.isSafeInteger(comparison.candidateVersion)&&
+       rows.every(r=>Number.isSafeInteger(r?.n)&&r.n>=0&&Number.isSafeInteger(r.wins)&&r.wins>=0&&r.wins<=r.n&&
+          Number.isFinite(r.net)&&Number.isFinite(r.drawdown));
+    const wait=unavailable||!valid;
+    $('dvDetail').hidden=$('dvRates').hidden=wait;
+    $('dvStatus').hidden=!wait;
+    if(wait){
+       text('dvStatus',!unavailable&&comparison===null?'等待正式版空仓后开始对照':'等待云端更新');
+       return;
+    }
+    const v=comparison;
+    text('dvSince','北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 同期累计 · 美元 · 不受下方日期筛选影响');
+    const key=[v.startedAt,v.currentVersion,v.candidateVersion,...rows.flatMap(r=>
+       [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.recent?.through])].join('/');
+    if(key===compared)return;
+    compared=key;
+    const rates=$('dvRates'),cards=$('dvCards');
+    rates.replaceChildren();cards.replaceChildren();
+    rows.forEach((r,i)=>{
+       const label=i?'V'+v.candidateVersion+' 静默':'V'+v.currentVersion+' 正式';
+       const group=line(rates,'span','','dvScore');
+       line(group,'span',label,'dvLabel');
+       line(group,'b',rate(r.wins,r.n));
+       line(group,'small',r.wins+' 胜 / '+r.n+' 笔');
+       const card=line(cards,'article','');
+       const title=line(card,'div','','dvRow');
+       line(title,'strong',label);
+       line(title,'span',(r.position?'模拟持仓中':'空仓')+' · 中断 '+r.interrupted+' 笔');
+       const money=line(card,'div','','dvRow');
+       const net=line(money,'span','已平仓盈亏 ');
+       line(net,'b',r.n?signed(r.net):'—',tone(r.net));
+       const dd=line(money,'span','最大回撤 ');
+       line(dd,'b',r.n?fmt(r.drawdown):'—');
+       const batch=r.recent;
+       const last=batch?'第 '+(batch.through-4)+'–'+batch.through+' 笔 · '+batch.wins+' 胜 · '+signed(batch.net)+' 美元':'等待首组复盘';
+       line(card,'p',last+'　'+(batch?'下一组':'本组')+' '+r.n%5+'/5');
+    });
+    text('dvRule',v.rule);
+ }
  // 只汇总现版 1 分钟 D，按北京开仓自然日筛选。同一时段跨天合并。
  const hourlyD=(()=>{
     const day=86400;
@@ -3872,6 +3920,7 @@ const autoCloud=(()=>{
     entryAlerts.expire();
     showHoldings(missing,lag,quoteOK);
     follow.update();
+    showDVersions(error||missing||lag);
     hourlyD.show(error||missing||lag);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
@@ -3920,7 +3969,7 @@ const autoCloud=(()=>{
     if($('autoCloud').hidden){follow.pause();entryAlerts.reset();return}
     if(document.hidden&&!entryAlerts.background())return;
     paint();
-    const active=hasPositions();
+    const active=hasPositions()||data?.challenge?.dVersions?.trial?.position;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(Date.now()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=4b6a8727a3">
+<link rel="stylesheet" href="style.css?v=650974dd1a">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -52,6 +52,20 @@
    <p>按最近同步的黄金持仓核对。与 D 持仓时间重叠就计入跟单，含反向及提前开仓。浮盈不含佣金和隔夜费。</p>
   </div>
  </section>
+ <details id="dVersions" hidden>
+  <summary>
+   <strong>同期胜率</strong>
+   <span id="dvStatus" role="status"></span>
+   <span id="dvRates" hidden></span>
+   <span class="dvAction"><span>查看对照</span><span>收起对照</span></span>
+  </summary>
+  <div id="dvDetail" hidden>
+   <p id="dvSince"></p>
+   <div id="dvCards"></div>
+   <p id="dvRule"></p>
+  </div>
+  <p>两版独立模拟，每笔平仓更新胜率，每 5 笔复盘。只有正式版用于开平仓提醒和跟单核对，确认后才切换。</p>
+ </details>
  <details id="dHours">
   <summary>
    <span class="dhTitle"><span id="dhTitleText">今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
@@ -238,7 +252,7 @@
   </div>
   <div class="autoBar" id="entryControls">
    <strong>开平仓提醒</strong>
-   <span id="dReminder">仅现版 D · 1 分钟</span>
+   <span id="dReminder">仅正式版 D · 1 分钟</span>
    <button type="button" id="entryVoice" aria-pressed="true"><span data-i="sound"></span><span id="entryVoiceText">语音已开</span></button>
    <button type="button" id="entryTest" class="link">试听</button>
   </div>
@@ -612,5 +626,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=df75f136cc"></script>
+<script src="app.js?v=ff32a6f916"></script>
 </body></html>
