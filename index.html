@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=a7ac67c129">
+<link rel="stylesheet" href="style.css?v=1eeec93b85">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -34,7 +34,7 @@
 <section id="autoHoldings" hidden tabindex="-1" aria-labelledby="holdingTitle">
  <div class="holdingBar">
   <h2 id="holdingTitle"><span>D</span> 策略持仓</h2>
-  <span id="holdingSource" class="holdingSource">1 分钟 · V4 · 云端模拟</span>
+  <span id="holdingSource" class="holdingSource">1 分钟 · 云端模拟</span>
   <span id="holdingCount" role="status">连接中</span>
   <span id="holdingTime"></span>
   <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
@@ -42,14 +42,14 @@
  <div id="autoPosition"></div>
  <section id="dFollow" aria-label="管理员跟单账户">
   <div class="dfHead">
-   <strong>跟单浮盈</strong>
+   <strong>V4 跟单浮盈</strong>
    <span id="dfState" role="status">仅管理员 · 请在订单后台点「D 跟单看板」</span>
    <a id="dfLink" href="https://gold-orders.gold-watch-3e72c8b84.workers.dev/" target="_blank" rel="noopener noreferrer">打开订单后台 ↗</a>
    <button type="button" id="dfStop" hidden>断开联动</button>
   </div>
   <div id="dfData" hidden>
    <ul id="dfList" aria-label="跟单账户持仓浮盈"></ul>
-   <p>按最近同步的黄金持仓核对。与 D 持仓时间重叠就计入跟单，含反向及提前开仓。浮盈不含佣金和隔夜费。</p>
+   <p>按最近同步的黄金持仓核对。与 D V4 持仓时间重叠就计入跟单，含反向及提前开仓。浮盈不含佣金和隔夜费。</p>
   </div>
  </section>
  <details id="dVersions" hidden>
@@ -69,11 +69,11 @@
    <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
    <p id="dvSeven" hidden>V7 与 V4 同时、同价、同方向模拟开仓，沿用 V6 分段锁盈。遇到震荡、突破不足、B 同向、箱体突破、5 分钟趋势未确认，或连续亏损两笔后的 30 分钟内，止盈目标收至初始风险的 60%，照常开仓。</p>
   </div>
-  <p>每笔平仓更新胜率，每 5 笔复盘。仅 V4 用于开平仓提醒和跟单核对，静默版需确认后才切换。</p>
+  <p>V4、V7 共用入场信号，按各自的止盈止损分别提醒。V5、V6 只做静默对照。跟单核对和分时统计只计 V4。</p>
  </details>
  <details id="dHours">
   <summary>
-   <span class="dhTitle"><span id="dhTitleText">今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
+   <span class="dhTitle"><span id="dhTitleText">V4 今日分时统计</span><span id="dhBars" aria-hidden="true"></span></span>
    <span id="dhStatus" role="status">正在读取模拟成交…</span>
    <span id="dhTotals" hidden>
     <span>下单<b id="dhCount">—</b></span>
@@ -257,14 +257,14 @@
   </div>
   <div class="autoBar" id="entryControls">
    <strong>开平仓提醒</strong>
-   <span id="dReminder">仅正式版 D · 1 分钟</span>
+   <span id="dReminder">1 分钟 D　<span class="versionTag" data-dv="4">V4 动态止损</span> <span class="versionTag" data-dv="7">V7 分段锁盈</span></span>
    <button type="button" id="entryVoice" aria-pressed="true"><span data-i="sound"></span><span id="entryVoiceText">语音已开</span></button>
    <button type="button" id="entryTest" class="link">试听</button>
   </div>
   <p id="entryNote" role="status">模拟开仓和平仓默认弹窗并播报。首次使用请点「试听」确认声音。</p>
   <details id="noticeHistory">
    <summary>成交提醒记录 <span id="noticeCount"></span></summary>
-   <p>仅显示现版 1 分钟 D 的开平仓，北京时间。补报只供复盘。云端保留最近 7 天内最多 1000 条事件。</p>
+   <p>仅显示 1 分钟 D 的 V4、V7 模拟成交，按北京时间排列。同一信号分版本记录，补报只供复盘。云端保留最近 7 天内最多 1000 条事件。</p>
    <div id="noticeList"></div>
    <button type="button" id="noticeMore" class="link" hidden>查看更多记录</button>
   </details>
@@ -341,10 +341,10 @@
   </section>
   <section id="autoGroups" hidden aria-labelledby="groupTitle">
    <div class="autoBar">
-    <h3 id="groupTitle">1 分钟 D · 动态退出</h3>
+    <h3 id="groupTitle">1 分钟 D · V4 动态止损</h3>
     <span id="groupActivity"></span>
    </div>
-   <p id="groupHint">点击下方状态查看成交和跳过的信号。其他策略继续后台模拟，不发提醒。</p>
+   <p id="groupHint">点击下方状态查看 V4 成交和跳过的信号。V7 的开平仓见上方提醒记录。</p>
    <div id="groupGrid">
     <div class="groupLine groupHead"><span>策略</span><span>1 分钟</span></div>
    </div>
@@ -631,5 +631,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=e5cbe9b458"></script>
+<script src="app.js?v=189b319470"></script>
 </body></html>
