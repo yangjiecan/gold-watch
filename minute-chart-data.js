@@ -50,6 +50,7 @@ window.GoldMinuteData = (() => {
   }
 
   async function request(host, bucket) {
+    if (window.GoldCloud?.exness) throw new Error('实时行情已切换');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
     try {
@@ -121,6 +122,15 @@ window.GoldMinuteData = (() => {
 
   function applyQuote(history, quote) {
     const rows = Array.isArray(history) ? history : [];
+    if (quote?.source === 'Exness · WebSocket' && quote.mode === 'live') {
+      // 云端快照中的分钟收盘线与报价同源，形成柱仅用于绘图。
+      const closed = Array.isArray(quote.m1) ? quote.m1.slice(-300) : [];
+      const forming = quote.forming1;
+      if (forming?.t === Math.floor(quote.time / 60) * 60) {
+        closed.push({ ...forming, source:quote.source, sampledOnly:true, partialStart:true });
+      }
+      return closed;
+    }
     if (!quote || quote.status !== 'open' ||
         (quote.source != null && quote.source !== 'Biquote · ScoreCM')) return rows;
     const { time, price } = quote;

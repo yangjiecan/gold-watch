@@ -238,7 +238,9 @@ window.GoldForecastLog = (() => {
   const limit=360, memory=new Map();
   const supported=p=>p===60||p===300;
   const side=x=>x===0||x===1||x===-1;
-  const key=p=>'gold-scorecm-forecast-live-v1-'+p;
+  const exness='Exness · WebSocket';
+  const isExness=q=>q?.source===exness && q.mode==='live';
+  const key=(p,q)=>(isExness(q)?'gold-exness-forecast-live-v1-':'gold-scorecm-forecast-live-v1-')+p;
 
   function decode(raw,p) {
     if(!raw || raw.length>65536) return [];
@@ -260,27 +262,28 @@ window.GoldForecastLog = (() => {
     return rows;
   }
 
-  function state(p) {
+  function state(p,q) {
     if(!supported(p)) return {rows:[]};
-    let log=memory.get(p);
+    const id=key(p,q);
+    let log=memory.get(id);
     if(!log) {
-      log={rows:[],raw:null,local:true};
-      memory.set(p,log);
+      log={rows:[],raw:null,local:true,id};
+      memory.set(id,log);
     }
     if(log.local) {
       try {
-        const raw=window.localStorage.getItem(key(p));
+        const raw=window.localStorage.getItem(id);
         if(raw!==log.raw) {log.rows=decode(raw,p);log.raw=raw}
       } catch { log.local=false; }
     }
     return log;
   }
 
-  function save(p,log) {
+  function save(log) {
     if(!log.local) return;
     try {
       log.raw=JSON.stringify(log.rows);
-      window.localStorage.setItem(key(p),log.raw);
+      window.localStorage.setItem(log.id,log.raw);
     } catch { log.local=false; }
   }
 
@@ -297,20 +300,21 @@ window.GoldForecastLog = (() => {
     return {current:count(2),next:count(4)};
   }
 
-  function live(row) {
+  function live(row,quote) {
     return row && !row.replay && !row.archive && !row.historical && !row.delayed &&
-      (row.source==null || ['Biquote · ScoreCM','ScoreCM','ScoreCM.com'].includes(row.source)) &&
+      (row.source==null || (isExness(quote)?row.source===exness:
+        ['Biquote · ScoreCM','ScoreCM','ScoreCM.com'].includes(row.source))) &&
       (row.mode==null || row.mode==='public' || row.mode==='live');
   }
 
-  function observations(rows,p,bucket) {
-    if(!Array.isArray(rows)||!live(rows)) return null;
+  function observations(rows,p,bucket,quote) {
+    if(!Array.isArray(rows)||!live(rows,quote)) return null;
     const actual=new Map();
     let last=bucket;
     for(let i=rows.length-1;i>=0&&actual.size<(p===60?299:287);i--) {
       const row=rows[i],tuple=Array.isArray(row),t=tuple?row[0]:row?.t;
       if(t>=bucket) continue;
-      if(!live(row)||!Number.isSafeInteger(t)||t<=0||t%p!==0||t>=last) return null;
+      if(!live(row,quote)||isExness(quote)&&row.source!==exness||!Number.isSafeInteger(t)||t<=0||t%p!==0||t>=last) return null;
       last=t;
       if(row.isOpen||row.partial||row.incomplete||row.sampledOnly||row.partialStart||
          row.complete===false||row.closed===false||row.isClosed===false) continue;
@@ -325,8 +329,8 @@ window.GoldForecastLog = (() => {
   // 每个周期只采集开头 15 秒内首次拿到的有效双边报价。上一个时段没有现场起点时不回填。
   // 起点只留在本页内存；浏览器记录只增加已核对的净价差，不持久化原始买卖价。
   function capture(log,p,q,bucket,now,at,newLock){
-    if(!q||q.source!=='Biquote · ScoreCM'||q.symbol!=='XAUUSD'||q.status!=='open'||q.waitingForBar||
-       !live(q)||q.time!==at||now-bucket>=15||![q.bid,q.ask,q.price].every(Number.isFinite)||
+    if(!q||(!isExness(q)&&q.source!=='Biquote · ScoreCM')||q.symbol!=='XAUUSD'||q.status!=='open'||q.waitingForBar||
+       !live(q,q)||q.time!==at||now-bucket>=15||![q.bid,q.ask,q.price].every(Number.isFinite)||
        q.bid<=0||q.ask<q.bid||q.price<q.bid||q.price>q.ask)return false;
     const old=log.sample;
     if(old&&old.bucket>=bucket)return false;
@@ -352,11 +356,11 @@ window.GoldForecastLog = (() => {
   }
 
   function record(p,candles,pair,quoteTime,now,context,quote) {
-    const log=state(p),rows=log.rows;
+    const log=state(p,quote),rows=log.rows;
     const bucket=Math.floor(now/p)*p;
     if(!supported(p)||!Number.isFinite(now)||!Number.isFinite(quoteTime)||quoteTime<=0||
-       quoteTime>now||now-quoteTime>10||quoteTime<bucket||!live(pair)) return summary(rows);
-    const actual=observations(candles,p,bucket);
+       quoteTime>now||now-quoteTime>10||quoteTime<bucket||!live(pair,quote)) return summary(rows);
+    const actual=observations(candles,p,bucket,quote);
     if(!actual) return summary(rows);
     let dirty=false,newLock=null;
     for(const row of rows) {
@@ -372,7 +376,7 @@ window.GoldForecastLog = (() => {
     }
     // 仅在当前时段前 15 秒锁定当时首次可计算的两个结果。观望同样锁定，不事后择优。
     if(now-bucket<15 && (!rows.length||rows.at(-1)[1]<bucket)) {
-      const valid=(r,t)=>live(r)&&r.available===true&&r.period===p&&r.asOf===bucket&&
+      const valid=(r,t)=>live(r,quote)&&r.available===true&&r.period===p&&r.asOf===bucket&&
         r.targetOpen===t&&r.targetClose===t+p&&side(r.side);
       let ready=valid(pair.current,bucket)&&valid(pair.next,bucket+p);
       for(let n=1;ready&&n<=25;n++) ready=actual.has(bucket-n*p);
@@ -390,14 +394,14 @@ window.GoldForecastLog = (() => {
       }
     }
     if(capture(log,p,quote,bucket,now,quoteTime,newLock))dirty=true;
-    if(dirty) save(p,log);
+    if(dirty) save(log);
     return summary(rows);
   }
 
   // 读出真实锁定值。刷新、重新打开或行情商修订上一根时，不用重算的方向替换原提示。
-  function review(p,now){
+  function review(p,now,quote){
     if(!supported(p)||!Number.isFinite(now))return null;
-    const rows=state(p).rows.filter(r=>r[0]<=now);
+    const rows=state(p,quote).rows.filter(r=>r[0]<=now);
     const bucket=Math.floor(now/p)*p;
     const last=rows.at(-1);
     const lock=last?.[1]===bucket?{at:last[0],current:last[2],next:last[4]}:null;
@@ -425,8 +429,8 @@ window.GoldForecastLog = (() => {
     return {lock,cases:rows.length,current:tally(2),next:tally(4)};
   }
 
-  function byContext(p){
-    const rows=state(p).rows;
+  function byContext(p,quote){
+    const rows=state(p,quote).rows;
     function split(i){
       const out={same:[0,0],opposite:[0,0],other:[0,0]};
       for(const row of rows){
@@ -438,5 +442,5 @@ window.GoldForecastLog = (() => {
     }
     return {current:split(2),next:split(4)};
   }
-  return Object.freeze({record,stats:p=>summary(state(p).rows),byContext,review});
+  return Object.freeze({record,stats:(p,q)=>summary(state(p,q).rows),byContext,review});
 })();

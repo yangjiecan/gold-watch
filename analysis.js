@@ -486,6 +486,69 @@ const PublicFeed = (() => {
 const GoldCloud = (() => {
   const feed = new PublicFeed();
   const log = new Map();
+  const endpoint = 'https://gold-paper-forward.gold-watch-3e72c8b84.workers.dev/market';
+  const source = 'Exness · WebSocket';
+  let exness = false, instrument, lastTime = 0;
+
+  async function market(suffix='') {
+    const res = await fetch(endpoint+suffix, {cache:'no-store', redirect:'error',
+      credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(6500)});
+    if (!res.ok) throw Error('行情服务暂不可用');
+    return res.json();
+  }
+
+  function prices(b) {
+    return b && [b.o,b.h,b.l,b.c].every(Number.isFinite) && b.l>0 &&
+      b.l<=Math.min(b.o,b.c) && b.h>=Math.max(b.o,b.c);
+  }
+  function closedRows(rows, period, at) {
+    if (!Array.isArray(rows) || !rows.every((b,i)=>prices(b) && b.source===source &&
+      Number.isSafeInteger(b.t) && b.t>0 && b.t%period===0 && b.t+period<=at &&
+      (!i || b.t>rows[i-1].t) && !b.isOpen && !b.forming && !b.sampledOnly && !b.partialStart &&
+      (b.tickVolume==null || Number.isSafeInteger(b.tickVolume) && b.tickVolume>0))) {
+      throw Error('Exness 收盘线校验失败');
+    }
+    return rows;
+  }
+  async function higher(period, at) {
+    if (!exness || ![1800,3600].includes(period)) throw Error('大周期行情不可用');
+    const data = await market('?period='+period);
+    if (data?.source!=='Exness') throw Error('大周期来源不匹配');
+    return closedRows(data.bars,period,at);
+  }
+  // 只把当期已见的 Bid 画在末端。下次跨周期必须使用服务端补回的正式收盘线。
+  function forming(row, period, time, bid) {
+    const t = time-time%period;
+    if (!prices(row) || row.t!==t) return {t,o:bid,h:bid,l:bid,c:bid};
+    return {t,o:row.o,h:Math.max(row.h,bid),l:Math.min(row.l,bid),c:bid};
+  }
+  async function poll() {
+    const data = await market();
+    if (data?.source==='ScoreCM' && !exness) return feed.poll();
+    if (data?.source!=='Exness') throw Error('实时行情来源不匹配');
+    if (!exness) {
+      exness = true;
+      log.clear();
+      prior = null;
+      stamp = '';
+    }
+    const {time,bid,ask,symbol} = data;
+    const now = Math.floor(Date.now()/1000);
+    if (data.market!=='open' || symbol!=='XAUUSD' || !/^XAUUSD[\w.-]{0,5}$/.test(data.instrument) ||
+        (instrument && instrument!==data.instrument) || !Number.isSafeInteger(time) ||
+        time>now || now-time>10 || time<lastTime || !Number.isFinite(bid) ||
+        !Number.isFinite(ask) || bid<=0 || ask<bid) throw Error('Exness 报价暂不可用');
+    const m1 = closedRows(data.m1,60,time);
+    const m5 = closedRows(data.m5,300,time);
+    const current = forming(data.forming5,300,time,bid);
+    const bars = [...m5,current].map(b=>[b.t,b.o,b.h,b.l,b.c,b.tickVolume]);
+    const waitingForBar = m5.at(-1)?.t!==current.t-300;
+    instrument = data.instrument;
+    lastTime = time;
+    return {symbol,source,mode:'live',instrument,time,bid,ask,bars,m1,
+      forming1:forming(data.forming1,60,time,bid),marketState:'open',waitingForBar,
+      historyReady:!waitingForBar && bars.length>=106 && bars.at(-6)[0]===current.t-1500};
+  }
   let prior = null, stamp = '', derived = [], confirmed = [], recent = {}, times = new Set();
   let book, loading, inFlight;
   const HOUR = 3600;
@@ -509,13 +572,14 @@ const GoldCloud = (() => {
     log.set(item.id, {...item, observed:now});
   }
   async function update() {
-    const value = await feed.poll();
+    const value = await poll();
     const now = Math.floor(Date.now()/1000);
     const bars = build(value.bars);
+    if (exness) for (const b of bars) b.source = source;
     const closed = bars.slice(0,-1);
     const t = value.time, start = bars.at(-1).t;
     const status = classify(value, now);
-    const price = (value.bid + value.ask)/2;
+    const price = exness ? value.bid : (value.bid + value.ask)/2;
     const version = start + ':' + JSON.stringify(value.bars.slice(0,-1));
     if (version !== stamp) {
       [derived, confirmed, recent] = events(closed);
@@ -545,6 +609,7 @@ const GoldCloud = (() => {
     const older = derived.filter(ev => !log.has(ev.id) && ev.end<=start)
       .map(ev => ({...evaluated(ev,confirmed,start,times),backfill:true}));
     return {status, now, time:t, source:value.source, symbol:value.symbol, price, bid:value.bid, ask:value.ask,
+      ...(exness ? {mode:'live',instrument,m1:value.m1,forming1:value.forming1} : {}),
       bars, waitingForBar:!!value.waitingForBar, alerts:live.concat(older).sort((a,b)=>b.t-a.t), stats:totals(live), signals:confirmed};
   }
   async function state(mode, at, jump=false) {
@@ -556,7 +621,7 @@ const GoldCloud = (() => {
     if (!inFlight) inFlight = update().finally(()=>{inFlight=null;});
     return inFlight;
   }
-  return {state, stats:async()=> (await replay()).stats};
+  return {state, higher, get exness(){return exness;}, stats:async()=> (await replay()).stats};
 })();
 
 window.GoldCloud=GoldCloud;

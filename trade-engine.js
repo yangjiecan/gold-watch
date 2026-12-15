@@ -150,7 +150,9 @@
     return vote.side===-z.side?'近邻方向与突破相反':'';
  }
  function fresh(s,now){
-    return s?.source==='Biquote · ScoreCM'&&s.symbol==='XAUUSD'&&s.status==='open'&&!s.waitingForBar&&
+    const live=s?.source==='Biquote · ScoreCM'||s?.source==='Exness · WebSocket'&&s.mode==='live';
+    return live&&s.symbol==='XAUUSD'&&s.status==='open'&&!s.waitingForBar&&
+      !s.replay&&!s.archive&&!s.delayed&&!s.historical&&
       [s.time,now,s.bid,s.ask,s.price].every(Number.isFinite)&&s.time<=now&&now-s.time<=10&&
       s.time>0&&s.bid>0&&s.ask>=s.bid&&s.price>=s.bid&&s.price<=s.ask;
  }
@@ -250,10 +252,12 @@
  function open(options,q,now){
    const {mode,side,lots,stop=null,take=null,period}=options||{};
    ensure(valid(mode,q,now),'请等待当前模式的有效报价。');
+   if(mode==='live'&&options.source!=null)ensure(options.source===q.source,'挂单与报价来源不一致。');
    ensure(periodOK(period)&&direction(side),'请选择有效的周期和方向。');
    ensure(size(lots),'手数范围为 0.01 至 1.00，按 0.01 手递增。');
    const p={mode,side,lots:Math.round(lots*100)/100,stop,take,period,start:q.time,
      entry:side===1?q.ask:q.bid,spread:price(q.ask-q.bid),last:q.time,gap:false,ambiguous:false,trace:[],compressed:false};
+   if(mode==='live')p.source=q.source;
    const mark=closingPrice(p,q);
    checkLevels(side,mark,stop,take);
    observe(p,q.time,mark);
@@ -278,8 +282,10 @@
      (b.source==null||b.source==='Exness')&&[b.o,b.h,b.l,b.c].every(positive)&&
      b.l<=Math.min(b.o,b.c)&&b.h>=Math.max(b.o,b.c);
  }
+ // 旧版实时持仓只来自 ScoreCM，不能用切换后的报价结算。
+ const sameSource=(p,q)=>p.mode!=='live'||(p.source??'Biquote · ScoreCM')===q.source;
  function update(p,q,now,bars=[]){
-   if(!p||p.finished||!valid(p.mode,q,now)||q.time<p.last)return p;
+   if(!p||p.finished||!valid(p.mode,q,now)||!sameSource(p,q)||q.time<p.last)return p;
    if(p.mode==='live'){
      if(q.time-p.last>10)p.gap=true;
      p.last=q.time;
@@ -320,6 +326,7 @@
  function actionable(p,q,now){
    ensure(p&&!p.finished,'模拟持仓已结束或不存在。');
    ensure(valid(p.mode,q,now),'请等待当前模式的有效报价。');
+   ensure(sameSource(p,q),'持仓与报价来源不一致。');
    ensure(q.time>=p.last,'报价已回退，请返回原跟踪时刻。');
    ensure(p.mode!=='replay'||q.time===p.last,'请先核对跳转期间的完整分钟线。');
  }
@@ -348,6 +355,10 @@
    if(!Array.isArray(trace)||trace.length>traceLimit||typeof compressed!=='boolean'||
       (compressed&&trace.length<2))return null;
    const p={mode,side,lots,stop,take,period,start,entry,spread,last,gap,ambiguous,trace:[],compressed};
+   if(mode==='live'){
+     p.source=raw.source??'Biquote · ScoreCM';
+     if(!['Biquote · ScoreCM','Exness · WebSocket'].includes(p.source))return null;
+   }
    // 旧记录无轨迹时保留空数组。若旧持仓继续跟踪，仅保存恢复后的真实观察。
    for(const point of trace){
      if(!Array.isArray(point)||point.length!==2)return null;

@@ -126,6 +126,10 @@ function notify(s){
 }
 $('feed').onclick=()=>{
  if(mode==='public'){
+    if(GoldCloud.exness){
+       showDialog('实时行情来源','<b>Exness · 黄金实时行情</b><p>主图使用卖出价，约每 2.5 秒更新。手动和云端模拟均按双边价成交。报价可能与其他 MT4 账户有差异，盘中影线以接入后已收到的报价绘制，收盘后按官方 K 线核对。</p>');
+       return;
+    }
     showDialog('实时行情来源','<b>Biquote · ScoreCM · XAUUSD</b><p>图表使用买卖报价的中间价，开市时约每 2.5 秒查询一次。两个周期各自使用同一来源的已收盘行情。</p><a href="https://biquote.io/" target="_blank" rel="noopener noreferrer">查看行情来源</a>');
  }else{
     showDialog('行情来源','<b>Exness · XAUUSDm</b><p>行情核对及历史回放使用官方逐笔卖出价。档案分批发布，页面显示最近一笔的北京时间。</p><a href="https://get.exness.help/hc/en-us/articles/360021547851-Tick-history" target="_blank" rel="noopener noreferrer">查看官方数据说明</a>');
@@ -196,7 +200,7 @@ $('signalHelp').onclick=()=>{
    '<h3>色块怎么看？</h3><p>红色上破，绿色下破。两个周期各自取前 5 根，等第 6 根收盘再标观察框。下一或第二根完整分钟线触及回踩价、未退回原区间且顺向收盘，才转实框。灰框表示条件未通过。顺势标签分别参考已收盘的 5 分钟、30 分钟走势。</p>'+
    '<h3>什么时候提示入场？</h3><p>1 分钟只用于观察。5 分钟只看首分钟收回，沿用原波动筛选及反向近邻否决。首个合格报价在收回后 3 至 13 秒内核对，过期、回到区间或成本过高均跳过。偏涨或偏跌是区间边缘的回摆预测，不能单独触发入场。</p>'+
    '<h3>什么时候核对平仓？</h3><p>按多头买入价入、卖出价出，空头相反。参考价固定后，1 分钟观察 15 分钟，5 分钟最长 60 分钟。有利变动达到初始止损距离的 75% 后，若从最高浮盈回撤初始距离的 50%，额外提示保护。跟踪 5 分钟信号时，入场后新收盘的 30 分钟走势逆向也会提醒，两者先到者优先。提醒不改变原止损，不代表已成交。断线后请核对终端。</p>'+
-   '<h3>核验口径</h3><p>历史统计使用 Exness XAUUSDm 卖出价 K 线，约 2.5 秒一次双边报价，已计点差，不含佣金、滑点和隔夜费。历史分组使用过这段数据，结果可能偏乐观。实时看板使用 ScoreCM 中间价，不读取实际持仓。时段按北京时间显示。</p>'+
+   '<h3>核验口径</h3><p>历史统计使用 Exness XAUUSDm 卖出价 K 线，约 2.5 秒一次双边报价，已计点差，不含佣金、滑点和隔夜费。历史分组使用过这段数据，结果可能偏乐观。实时看板取价以行情栏标注为准，策略不读取实际持仓。时段按北京时间显示。</p>'+
    details+'<dl>'+rows+'</dl>'+
    '<h3>原 5 分钟预警记录</h3><p>看前 5 根已收盘的 5 分钟 K 线。<br>上破　曾碰下轨，本根收盘高于前 5 根最高价。<br>下破　曾碰上轨，本根收盘低于前 5 根最低价。<br>同方向确认后跳过 5 根。</p>'+
    '<h3>预警记录</h3><p>金色三角表示方向待确认。观察期内满足预警条件记为「已命中」，到期未满足记为「未命中」。行情缺失时可能显示「数据不足」。命中不代表交易盈利。</p>'+
@@ -331,6 +335,9 @@ function previewFor(s){
  return result;
 }
 
+const exnessChart=s=>s?.source==='Exness · WebSocket'&&s.mode==='live';
+const chartFeedName=s=>exnessChart(s)?'Exness':'ScoreCM';
+
 function minuteChartBars(replay, showBands, preview){
  // 回放多取 120 根预热数据，让最左侧可见分钟也能使用更早的行情。
  const rows=view.referenceMinutes?view.referenceMinutes.slice(showBands?-421:-301):
@@ -416,7 +423,7 @@ $('contextHelp').onclick=()=>{
  '<p>连续五根内触及下轨，第六根收盘超过前五根最高价，标红色上破。触及上轨后收盘低于前五根最低价，标绿色下破。框选前五根，标签标在第六根。同向随后五根不重复。大周期色块仅供看走势，不触发入场或平仓提醒。</p><p>小图展示最近 20 根收盘价，虚线是均价。价格高于或低于均价至少 0.25 倍平均真实波幅才标偏多或偏空。效率越高，过去 10 根的来回波动越少。</p>'+
  explain('30 分钟',c?.m30)+explain('1 小时',c?.h1)+
  '<h3>怎样用于入场和退出？</h3><p>方向不一致也不直接排除。5 分钟信号跟踪期间，入场后新收盘的 30 分钟方向与跟踪相反时提示核对。1 小时只作背景。它们不会下单或改动止损。</p>'+
- '<h3>样本限制</h3><p>Exness 历史测试中，要求两个周期都顺势只留下 8 / 126 笔。30 分钟逆向或浮盈保护先到即退出的回测回撤较低，但还不能确认稳定改善。历史用卖出价 K 线，实时用 ScoreCM 中间价。两个周期都不代表未来一定上涨或下跌。</p></div>');
+ '<h3>样本限制</h3><p>Exness 历史测试中，要求两个周期都顺势只留下 8 / 126 笔。30 分钟逆向或浮盈保护先到即退出的回测回撤较低，但还不能确认稳定改善。历史用卖出价 K 线，实时图使用'+(exnessChart(view)?'Exness 卖出价':'ScoreCM 中间价')+'。两个周期都不代表未来一定上涨或下跌。</p></div>');
 };
 
 function nativeZones(s,seconds){
@@ -435,9 +442,11 @@ function nativeZones(s,seconds){
 // 仅在查看大周期时补历史。用同一批已收盘数据预热通道，不改写 1 / 5 分钟行情或交易状态。
 const higherCache=new Map();
 let higherIssue='';
-async function loadHigherHistory(period){
+async function loadHigherHistory(period,asOf){
+ if(exnessChart(view))return GoldCloud.higher(period,asOf);
  const interval=period===1800?'30m':'1h';
  for(const host of ['api.biquote.io','biquote.io']){
+    if(window.GoldCloud?.exness)break;
     try{
        const response=await fetch('https://'+host+'/api/XAUUSD/ohlc?interval='+interval+'&limit=300',
           {signal:AbortSignal.timeout(6500),redirect:'error',cache:'no-store'});
@@ -450,16 +459,17 @@ async function loadHigherHistory(period){
  throw Error('大周期历史暂不可用');
 }
 function higherHistory(period,asOf){
- const live=mode==='public'&&view.source==='Biquote · ScoreCM'&&view.symbol==='XAUUSD';
+ const live=mode==='public'&&view.symbol==='XAUUSD'&&
+   (exnessChart(view)||view.source==='Biquote · ScoreCM'&&!window.GoldCloud?.exness);
  const exness=(mode==='replay'||mode==='archive')&&view.symbol==='XAUUSDm';
  if(!Number.isFinite(asOf)||!live&&!exness)return {};
- const key=live?period:'exness';
+ const key=live?view.source+period:'exness';
  const bucket=live?Math.floor(asOf/period):0;
  let item=higherCache.get(key);
  if(!item||!item.loading&&(item.bucket!==bucket||item.retryAt&&Date.now()>=item.retryAt)){
     item={bucket,loading:true,rows:item?.rows};
     higherCache.set(key,item);
-    const task=live?loadHigherHistory(period):loadReplayMinutes();
+    const task=live?loadHigherHistory(period,asOf):loadReplayMinutes();
     task.then(rows=>{if(live)item.rows=rows;}).catch(()=>{item.retryAt=Date.now()+60000;}).finally(()=>{
        item.loading=false;
        if(view&&referencePeriod&&tab!=='log'&&
@@ -523,7 +533,17 @@ function drawHigher(asOf,span){
  chartMessage(bars.length?'':'等待连续的 5 分钟行情合成 '+periodText(referencePeriod)+' K 线',!bars.length);
 }
 
+let chartFeed='';
 function drawChart(){
+ if(mode==='public'&&view){
+    if(chartFeed!==view.source){
+       chartFeed=view.source;
+       resetMinuteView();
+       higherCache.clear();
+       forecastCache.clear();
+    }
+    if(exnessChart(view))verifiedMinutes=view.m1;
+ }
  const period=displayPeriod(),minute=period===60,higher=period>=1800;
  const preview=!higher&&previewSelected;
  const asOf=mode==='replay'?view?.now:view?.time;
@@ -681,7 +701,7 @@ function requestMinuteChart(){
  if(!view||view.status==='archive'||tab==='log'||minuteFlight||Date.now()<minuteRetryAt)return;
  const replay=mode==='replay';
  if(replay&&replayMinuteFile)return;
- if(!replay&&(!Number.isFinite(view.time)||mode!=='public'))return;
+ if(!replay&&(exnessChart(view)||window.GoldCloud?.exness||!Number.isFinite(view.time)||mode!=='public'))return;
  const version=minuteVersion;
  const requested=view.time;
  const requiredClose=Math.floor(requested/60)*60;
@@ -725,7 +745,8 @@ function referenceLayout(){
  document.querySelector('.records').hidden=ref;
  $('prefs').hidden=ref;
  $('log').textContent='预警记录';
- $('source').textContent=ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':'Biquote · ScoreCM';
+ $('source').textContent=ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':
+    exnessChart(view)||window.GoldCloud?.exness?'Exness · WebSocket':'Biquote · ScoreCM';
 }
 
 // 只比较本周期已收盘线。两个周期独立锁定，切换图表不产生重复提醒。
@@ -739,7 +760,7 @@ const rangeOf=r=>'北京 '+hm(r.targetOpen)+'–'+hm(r.targetClose);
 function computeDirection(s,p,t,now,replay){
    const rows=p===300?s.bars:replay?currentReplayMinutes(t,300):verifiedMinutes;
    const bucket=Math.floor(t/p)*p;
-   const key=(replay?'replay':'live')+p;
+   const key=(replay?'replay':s.source)+p;
    let pair=forecastCache.get(key);
    if(!rows.some(b=>b.t===bucket-p&&!b.sampledOnly&&!b.partialStart))return GoldNextCandle.analyze(rows,t,now,p);
    if(!pair||pair.current.asOf!==bucket||!pair.current.available||!pair.next.available){
@@ -763,7 +784,7 @@ function renderNextCandle(s,now,fresh){
        if(seconds===p)pair=value;
     }
  }
- const review=replay?null:GoldForecastLog.review(p,now);
+ const review=replay?null:GoldForecastLog.review(p,now,s);
  const locked=fresh&&pair?.current.available&&review?.lock;
  if(locked){
     const original=(name,r)=>r.side===locked[name]?r:{...r,side:locked[name],
@@ -772,7 +793,7 @@ function renderNextCandle(s,now,fresh){
  }
  renderMacro(s,t,fresh,replay,pair?.current.side||0);
  $('forecastTitle').textContent=periodText(p)+'方向';
- $('forecastSource').textContent=replay?'历史回放':'ScoreCM 实验';
+ $('forecastSource').textContent=replay?'历史回放':chartFeedName(s)+' 实验';
  $('forecastStamp').textContent=replay?'按回放时刻计算，不计现场成绩':!pair?.current.available?'':locked?
    '北京 '+dateTime(locked.at).slice(-8)+' 已锁定 · 收盘后核验':'本时段补看 · 不计入现场成绩';
  const label=r=>r?.available?(r.side>0?'偏涨':r.side<0?'偏跌':'观望'):(s?.status==='closed'?'休市':'等待数据');
@@ -786,7 +807,7 @@ function renderNextCandle(s,now,fresh){
  $('nextEvidence').textContent=pair?.next.available?pair.next.reason:'';
  $('forecastReview').hidden=replay;
  if(replay)return;
- const aligned=GoldForecastLog.byContext(p);
+ const aligned=GoldForecastLog.byContext(p,s);
  const summarize=r=>r[1]?r[0]+'/'+r[1]:'暂无';
  const byDirection=(name,row)=>name+' · 双顺 '+summarize(row.same)+'，双逆 '+summarize(row.opposite);
  $('contextEvidence').textContent='按当时大周期分组（命中 / 给方向）\n'+byDirection('本根',aligned.current)+'\n'+byDirection('下根',aligned.next)+'\n只计两周期都明确且方向一致的已核验提示。';
@@ -803,8 +824,18 @@ function renderNextCandle(s,now,fresh){
     '每项累积 30 次有方向且已核验的记录后，展示近期表现。';
 }
 
-const guideKey='gold-dual-37-v1';
+const guideScoreSource='Biquote · ScoreCM',guideExnessSource='Exness · WebSocket';
+let guideSource=null,guideKey='gold-dual-37-v1';
 const guideBook=new Map();
+function selectGuideSource(s){
+ if(mode!=='public'||s?.symbol!=='XAUUSD'||s.source===guideSource||
+    !(s.source===guideScoreSource||s.source===guideExnessSource&&s.mode==='live'))return;
+ guideSource=s.source;
+ guideKey=guideSource===guideExnessSource?'gold-dual-37-v1-exness':'gold-dual-37-v1';
+ liveBooks.clear();
+ outcomeMemory.clear();
+ for(const period of periods)guideBook.set(period,loadBook(period));
+}
 // 单独保存看板实际见到的色块和已锁定的参考价。旧退出记录不含触价原因，保留在原对照里。
 const liveBooks=new Map();
 const liveResultLabel={skipped:'已跳过',pending:'待确认',unknown:'未核验',take:'止盈',stop:'止损',time:'到时',gap:'中断',open:'跟踪中'};
@@ -1024,7 +1055,7 @@ function paintLiveReview(period,s,fresh){
  }
  const collecting=fresh&&!previewSelected;
  const set=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value};
- set('liveReviewTitle',periodText(period)+(short?'观察验证':'入场验证')+' · ScoreCM');
+ set('liveReviewTitle',periodText(period)+(short?'观察验证':'入场验证')+' · '+chartFeedName(s));
  set('liveEntryLabel',short?'观察跟踪':'入场参考');
  set('reviewState',previewSelected?'对照预览 · 暂停新增':collecting?'实时记录中':s?.status==='closed'?'休市 · 等待开市':'等待有效报价');
  $('reviewState').dataset.active=String(collecting);
@@ -1092,6 +1123,7 @@ function outcomeSummary(period,settled){
 }
 function loadBook(period){
  let record={p:null,seen:0,rejected:''};
+ if(!guideSource)return record;
  try{
    const saved=JSON.parse(sessionStorage.getItem(guideKey+'-'+period));
    const p=saved?.p,now=Date.now()/1000;
@@ -1245,7 +1277,7 @@ function showGuideNumbers(s,z,p,active){
  const short=chartSeconds===60;
  $('checkTitle').textContent=periodText(chartSeconds)+(short?' · 短线观察与退出风险':' · 入场与平仓参考');
  $('zoneLabel').textContent=periodText(chartSeconds)+'突破';
- $('checkStamp').textContent='ScoreCM · '+(s?.time?'北京 '+dateTime(s.time):'等待报价');
+ $('checkStamp').textContent=chartFeedName(s)+' · '+(s?.time?'北京 '+dateTime(s.time):'等待报价');
  const closed=s?.status==='closed'&&Number.isFinite(s.ask)&&s.ask>=s.bid&&s.bid>0;
  $('costCheck').hidden=!active&&!closed;
  $('spreadLabel').textContent=closed?'休市前最后点差':'当前点差';
@@ -1413,7 +1445,7 @@ function draw(s){
  const delta=s.price-ref;
  $('delta').textContent=ref?(delta>=0?'+':'')+delta.toFixed(2)+'  ('+(delta>=0?'+':'')+(delta/ref*100).toFixed(2)+'%) · 近 1 小时':'';
  $('delta').className=ref?(delta>=0?'up':'down'):'';
- $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?(archive||mode==='mt4'?'卖出价图':'中间价图')+' · 卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
+ $('quotedetail').textContent=replay?'历史卖出报价 · 美元 / 盎司':s.bid?(archive||mode==='mt4'||exnessChart(s)?'卖出价图':'中间价图')+' · 卖出 '+fmt(s.bid)+'　买入 '+fmt(s.ask)+'　点差 '+fmt(s.ask-s.bid):'美元 / 盎司';
  $('stamp').textContent=s.time?(archive?'档案最后一笔':replay?'回放报价':'最新报价')+' · 北京 '+dateTime(s.time):'';
  let problem=archive&&s.refreshIssue?'官方档案暂未更新，当前显示上次取得的数据。':s.error||'';
  if(s.status==='stale')problem='报价过期，已暂停新提醒，等待行情恢复。';
@@ -1479,6 +1511,7 @@ async function refresh(force=false,jump=false){
        if(n!==seq)return;
     }
     online=true;received=Date.now();view=s;
+    selectGuideSource(s);
     if(mode==='replay')at=s.now;
     draw(s);
     const next=playing?nextReplayTime(s):null;
@@ -1782,11 +1815,11 @@ const positionLayer=(()=>{
 const paper=(()=>{
  const engine=window.GoldPaper;
  const initial=10000,books=new Map();
- const type=()=>mode==='replay'?'replay':mode==='public'?'live':null;
+ const type=()=>mode==='replay'?'replay':mode==='public'&&guideSource?'live':null;
  const money=v=>Number.isFinite(v)?(v>0?'+':'')+fmt(v,3):'—';
  const sideName=n=>n===1?'做多':'做空';
  const price=x=>Math.round(x*1000)/1000;
- let openPanel=false,chosen=0,formKey='',lastHistory='';
+ let openPanel=false,chosen=0,formKey='',lastHistory='',activeKey='';
  function set(id,value){
     const node=$(id);
     if(node.textContent!==String(value))node.textContent=value;
@@ -1803,21 +1836,30 @@ const paper=(()=>{
     return p;
  }
  function read(kind){
-    if(!books.has(kind))books.set(kind,{key:'gold-paper-1-'+kind,local:true,raw:null,data:empty()});
-    const book=books.get(kind);
+    const exness=kind==='live'&&guideSource===guideExnessSource;
+    const key=exness?'gold-paper-1-live-exness':'gold-paper-1-'+kind;
+    if(!books.has(key))books.set(key,{key,local:true,raw:undefined,data:empty()});
+    const book=books.get(key);
     if(!book.local)return book;
-    let raw;
-    try{raw=localStorage.getItem(book.key)}catch{book.local=false;return book}
-    if(book.raw===raw)return book;
-    book.raw=raw;book.invalid=false;
-    if(!raw){book.data=empty();return book}
+    let raw,legacy;
     try{
-       const state=JSON.parse(raw);
+       raw=localStorage.getItem(key);
+       if(book.raw===raw)return book;
+       // 首次切换只带入已结算的余额与成交记录。原账户原样保留，避免旧仓、挂单跨源成交。
+       if(exness&&raw===null)legacy=localStorage.getItem('gold-paper-1-live');
+    }catch{book.local=false;return book}
+    book.raw=raw;book.invalid=false;
+    if(raw===null&&legacy==null){book.data=empty();return book}
+    try{
+       const state=JSON.parse(legacy??raw);
        if(!Number.isFinite(state.balance)||!Number.isSafeInteger(state.count)||state.count<0||
           !Number.isSafeInteger(state.wins)||state.wins<0||state.wins>state.count||
           !Array.isArray(state.history)||state.history.length!==Math.min(100,state.count))throw Error();
+       const isolated=legacy!=null?!!(state.position||state.order):state.isolated===true;
+       if(legacy!=null)state.position=state.order=null;
        const position=restoreTrade(state.position);
-       if(state.position!=null&&(!position||position.finished||position.mode!==kind))throw Error();
+       if(state.position!=null&&(!position||position.finished||position.mode!==kind||
+          kind==='live'&&position.source!==(exness?guideExnessSource:guideScoreSource)))throw Error();
        const order=state.order??null;
        if(order!==null){
           if(position||kind!=='live'||state.balance<=0)throw Error();
@@ -1826,7 +1868,9 @@ const paper=(()=>{
        const history=state.history.map(restoreTrade);
        if(history.some(p=>!p?.finished||p.mode!==kind))throw Error();
        book.data={position,order,history,balance:state.balance,count:state.count,wins:state.wins};
+       if(exness&&isolated)book.data.isolated=true;
     }catch{book.invalid=true;book.data=empty()}
+    if(legacy!=null&&!book.invalid)write(book);
     return book;
  }
  function write(book){
@@ -1861,6 +1905,7 @@ const paper=(()=>{
     return value;
  }
  function checkOrder(o){
+    if((o.source??guideScoreSource)!==(guideSource??guideScoreSource))throw Error('挂单与行情来源不一致。');
     if(o.mode!=='live'||![60,300,1800,3600].includes(o.period)||![1,-1].includes(o.side)||
        !Number.isSafeInteger(o.placed)||o.placed<=0||o.placed>=1e11||
        (o.after!=null&&(!Number.isFinite(o.after)||o.after<o.placed||o.after>o.placed+10))||
@@ -1874,7 +1919,7 @@ const paper=(()=>{
  const entryQuote=(side,q)=>side===1?q.ask:q.bid;
  const orderRule=o=>(o.side===1?'买入价':'卖出价')+(o.target>o.reference?' ≥ ':' ≤ ')+fmt(o.target);
  function makeOrder(q,now,target){
-    const o={...ticket('live'),target,placed:now,after:Math.max(now,view.time),reference:entryQuote(chosen,q)};
+    const o={...ticket('live'),source:q.source,target,placed:now,after:Math.max(now,view.time),reference:entryQuote(chosen,q)};
     checkOrder(o);
     if(o.stop!==null&&price(o.side*(target-o.stop))<=price(q.ask-q.bid))throw Error('止损与下单价的距离需大于当前点差。');
     return o;
@@ -1883,13 +1928,15 @@ const paper=(()=>{
  const quotes=[];
  function liveQuote(now){
     const {time,status,source,symbol,price,bid,ask}=view;
+    if(quotes.length&&quotes.at(-1).source!==source)quotes.length=0;
     const tail=quotes.at(-1);
     if(status!=='open'||view.waitingForBar||view.replay||view.archive||view.mode==='replay'||
-       source!=='Biquote · ScoreCM'||symbol!=='XAUUSD'||![time,bid,ask,price].every(Number.isFinite)||
+       view.delayed||view.historical||source!==guideSource||source===guideExnessSource&&view.mode!=='live'||
+       symbol!=='XAUUSD'||![time,bid,ask,price].every(Number.isFinite)||
        time>now+10||time<now-10||bid<=0||price<bid||price>ask||time<tail?.time){
        quotes.length=0;return;
     }
-    if(time!==tail?.time)quotes.push({time,status,source,symbol,price,bid,ask,seen:now});
+    if(time!==tail?.time)quotes.push({time,status,source,symbol,price,bid,ask,mode:view.mode,seen:now});
     else Object.assign(tail,{price,bid,ask});
     while(quotes.length>1&&(quotes[1].time<=now||quotes.length>12))quotes.shift();
     const first=quotes[0];
@@ -1930,7 +1977,7 @@ const paper=(()=>{
     const o=book.data.order;
     if(o){
        // 挂单只看确认后新收到的实时双边报价，不用历史高低价推断触发。
-       if(kind!=='live'||!engine.valid(kind,q,now)||q.time<=(o.after??o.placed))return;
+       if(kind!=='live'||!engine.valid(kind,q,now)||(o.source??guideScoreSource)!==q.source||q.time<=(o.after??o.placed))return;
        const value=entryQuote(o.side,q);
        if(o.target>o.reference?value<o.target:value>o.target)return;
        let filled;
@@ -2129,7 +2176,8 @@ const paper=(()=>{
        net.textContent=money(p.net)+' 美元';net.className=p.net>0?'up':p.net<0?'down':'';
        row.append(name,net);
        line((p.requested?'挂单价 '+fmt(p.requested)+'　':'')+'开 '+dateTime(p.start)+'　'+fmt(p.entry)+'　平 '+dateTime(p.finished)+'　'+fmt(p.exit));
-       line(periodText(p.period)+'图 · 入场点差 '+fmt(p.spread)+' · 止损 '+fmt(p.stop)+' · 止盈 '+fmt(p.take)+
+       const origin=kind==='live'?(p.source===guideExnessSource?'Exness · ':'ScoreCM · '):'';
+       line(origin+periodText(p.period)+'图 · 入场点差 '+fmt(p.spread)+' · 止损 '+fmt(p.stop)+' · 止盈 '+fmt(p.take)+
            (p.ambiguous?' · 同分钟双触按止损':'')+(p.gap?' · 报价有缺口':''));
        const replay=document.createElement('button');
        replay.type='button';replay.textContent='复盘';
@@ -2222,6 +2270,11 @@ const paper=(()=>{
     if(!visible)hideInspect();
     if(!kind)return;
     const book=read(kind),a=book.data;
+    if(activeKey!==book.key){
+       activeKey=book.key;
+       formKey=lastHistory=plotCache='';
+       quotes.length=0;
+    }
     fillInputs(kind,a.position,a.order);
     const {q,now}=source(kind,a.position);
     if(!book.invalid)sync(kind,book,q,now);
@@ -2260,18 +2313,19 @@ const paper=(()=>{
          !replayMinuteFile?'正在读取回放分钟线…':'请检查假设点差，或前进到有完整行情的分钟。';
        if(good&&displayPeriod()>60)sourceNote+='图上末根与模拟报价的收盘时间可能不同。';
        if(end)sourceNote+='已到回放末尾。';
-    }else sourceNote=good?'ScoreCM · 北京 '+dateTime(q.time)+' · 点差 '+fmt(q.ask-q.bid)+' 美元/盎司。':
+    }else sourceNote=good?(q.source===guideExnessSource?'Exness':'ScoreCM')+' · 北京 '+dateTime(q.time)+' · 点差 '+fmt(q.ask-q.bid)+' 美元/盎司。':
        view?.status==='closed'?'休市，实时模拟暂停。可去历史回放练习。':
        p||o?'等待最新有效报价，已暂停模拟成交。':'暂时没有有效报价。可以先填下单价，报价恢复后再确认。';
     if(!replay&&!book.invalid&&quotes.length&&view.time>now){
        sourceNote=good?sourceNote+' 模拟报价比图表晚 '+(view.time-q.time)+' 秒，以本面板为准。':
           '行情时间领先本机，等待报价生效。'+(p||o?'模拟成交暂停。':'可先填写下单价。');
     }
+    if(a.isolated)sourceNote+=' 已沿用结算余额与历史记录，ScoreCM 旧持仓和挂单未迁移。';
     if(p?.gap)sourceNote+=' 报价有缺口，期间是否触价无法核对。';
     if(!book.local)sourceNote+=' 浏览器存储不可用，关闭后记录将丢失。';
     if(!replay&&read('replay').data.position)sourceNote+=' 回放另有模拟持仓。';
-    if(replay&&read('live').data.position)sourceNote+=' 实时模拟持仓已暂停跟踪。';
-    if(replay&&read('live').data.order)sourceNote+=' 实时挂单暂停，回到实时看板后继续。';
+    if(replay&&guideSource&&read('live').data.position)sourceNote+=' 实时模拟持仓已暂停跟踪。';
+    if(replay&&guideSource&&read('live').data.order)sourceNote+=' 实时挂单暂停，回到实时看板后继续。';
     if(chart.offset>0)sourceNote+='下单按面板报价，图表已移到历史时段。';
     set('paperSource',sourceNote);
     $('paperSides').hidden=!!p||!!o;
@@ -2469,7 +2523,7 @@ const autoCloud=(()=>{
  }
  const tone=x=>x>0?'up':x<0?'down':'';
  const quoteTime=t=>t>0?dateTime(t):'—';
- // 这组历史汇总来自 strategy-check/results.json，从不写入 ScoreCM 云端状态。
+ // 这组历史汇总来自 strategy-check/results.json，从不写入云端模拟状态。
  const pastResults={"2025":{"60":[[153,289,59.065,66.729,6],[121,231,45.635,49.937,5],[36,69,8.558,39.335,0],[162,289,23.379,75.159,5],[211,401,83.567,61.308,6]],"300":[[40,65,40.689,63.092,6],[26,43,30.973,50.73,4],[6,8,25.871,12.696,0],[43,65,13.928,64.767,6],[75,136,49.294,102.73,11]]},"2026":{"60":[[155,327,-207.16,335.827,1],[111,243,-186.861,255.802,1],[36,77,6.062,96.574,0],[168,327,-143.44,296.868,1],[210,443,-282.216,366.905,1]],"300":[[29,50,77.418,52.393,1],[12,22,31.049,33.427,0],[0,0,0,0,0],[31,50,79.7,51.012,1],[60,120,42.066,148.743,2]]},"all":{"60":[[308,616,-148.095,335.827,7],[232,474,-141.226,255.802,6],[72,146,14.62,96.574,0],[330,616,-120.061,296.868,6],[421,844,-198.649,366.905,7]],"300":[[69,115,118.107,63.092,7],[38,65,62.022,50.73,4],[6,8,25.871,12.696,0],[74,115,93.628,64.767,7],[135,256,91.36,148.743,13]]}};
  const labels={A:'原规则',B:'突破过滤',C:'周期同向',D:'动态退出',E:'放宽确认'};
  const rules={A:'首分钟收回并通过原筛选，常规止盈、止损或到时退出。',
@@ -2619,7 +2673,7 @@ const autoCloud=(()=>{
     const fill=e=>[e.start,e.side,e.entry].join('/');
     const key=e=>e.kind==='open'?fill(e):[fill(e),'close',e.finished,e.net].join('/');
     const labels={main:'主策略',optimized:'现版',independent:'原版',composite:'综合',baseline:'基准',trial:'候选'};
-    const title=e=>periodText(e.period)+' '+labels[e.source]+(e.id==='main'?'':' '+e.id+' '+(liveNames[e.id]||'筛选'));
+    const title=e=>(e.feed==='Exness'?'Exness · ':'')+periodText(e.period)+' '+labels[e.source]+(e.id==='main'?'':' '+e.id+' '+(liveNames[e.id]||'筛选'));
     // 完整校验服务端序号后再过滤来源，防止其他策略与 D 同价时误播或吞掉 D。
     const included=e=>e.source==='optimized'&&e.id==='D'&&e.period===selected;
     function validEvent(e){
@@ -3147,7 +3201,7 @@ const autoCloud=(()=>{
     if(card.dataset.record===key)return;
     card.dataset.record=key;
     text('compositeSummary','F 组复盘 · 平仓 '+f.n+' 笔'+(f.n?' · '+signed(f.net)+' 美元':''));
-    text('compositeSince','北京 '+quoteTime(f.startedAt)+' 起 · ScoreCM 云端模拟，每笔 0.01 手，最多持有 60 分钟。金额为美元，已计点差，未计佣金、隔夜费和额外滑点。');
+    text('compositeSince','北京 '+quoteTime(f.startedAt)+' 起 · 云端模拟，每笔 0.01 手，最多持有 60 分钟。金额为美元，已计点差，未计佣金、隔夜费和额外滑点。');
     const stats=$('compositeStats');stats.replaceChildren();
     for(const [title,value,css] of [['胜率',rate(f.wins,f.n)],['累计净额',signed(f.net),tone(f.net)],
        ['平均每笔',signed(f.mean),tone(f.mean)],['最大回撤',fmt(f.drawdown)]]){
@@ -3253,6 +3307,7 @@ const autoCloud=(()=>{
     list.replaceChildren();rows.replaceChildren();
     extra.hidden=error||missing||!checks.length;
     if(error||missing){
+       text('holdingSource','1 分钟 · V4 · 云端模拟');
        $('autoGroups').hidden=true;
        $('composite').hidden=true;
        card.dataset.state=error?'wait':'loading';
@@ -3260,6 +3315,8 @@ const autoCloud=(()=>{
        text('holdingTime',error?'云端连接失败，请刷新重试':'');
        return;
     }
+    const feed=data.source==='Exness'?'Exness':data.switching?'ScoreCM · 等待旧仓结算':'ScoreCM';
+    text('holdingSource','1 分钟 · V4 · 云端模拟 · '+feed);
     const active=hasPositions();
     const stale=lag||!['open','closed'].includes(data.market)||(active&&!quoteOK);
     showComposite(stale,quoteOK);
@@ -3988,7 +4045,8 @@ const autoCloud=(()=>{
     const d=onlyD?liveLab(b.comparison)?.strategies.find(s=>s.id==='D'):null;
     const counts=onlyD?(d?'已跳过 '+(d.filtered+d.busy)+' · 中断 '+d.interrupted:'等待 D 策略数据'):
        '已跳过 '+b.skipped+' · 中断 '+b.interrupted;
-    text('autoStamp','ScoreCM · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新 · ':'')+counts);
+    const since=data.source==='Exness'?' · 北京 '+quoteTime(data.sourceSince)+' 起切换，保留此前 ScoreCM 成交':'';
+    text('autoStamp',data.source+since+' · 北京 '+quoteTime(data.heartbeat)+' 心跳 · '+(lag?'数据待更新 · ':'')+counts);
     $('autoComparing').hidden=onlyD||!b.comparing;
     const key=selected+'|'+updated;
     if(key!==lastRender){renderBook(b);lastRender=key}
@@ -3998,7 +4056,8 @@ const autoCloud=(()=>{
  const positionOK=p=>p===null||p&&[1,-1].includes(p.side)&&Number.isSafeInteger(p.start)&&p.start>0&&p.start<1e11&&
     [p.entry,p.stop,p.take].every(x=>Number.isFinite(x)&&x>0);
  function valid(d){
-    return d?.version===1&&d.source==='ScoreCM'&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
+    return d?.version===1&&(d.source==='ScoreCM'||d.source==='Exness'&&
+      Number.isSafeInteger(d.sourceSince)&&d.sourceSince>0&&d.sourceSince<=d.heartbeat)&&[d.startedAt,d.heartbeat,d.quoteTime].every(Number.isFinite)&&
       periods.every(p=>{
         const b=d.books?.[p],r=b?.review;
         return b&&[b.count,b.net,b.wins,b.drawdown,b.interrupted,b.skipped,r?.n,r?.days].every(Number.isFinite)&&
