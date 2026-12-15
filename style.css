@@ -688,6 +688,31 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  #autoPosition .holdingSide{font-size:16px;padding:2px 6px}
  #autoPosition .holdingPnl b{font-size:22px}
 }
+#dFollow{margin-top:11px;padding-top:10px;border-top:1px solid var(--border);font-size:13px;color:var(--ink)}
+#dFollow .dfHead{display:flex;align-items:center;flex-wrap:wrap;gap:5px 13px}
+#dFollow .dfHead strong{font-size:14px}
+#dFollow :is(a,button){font-size:12px;text-decoration:none;margin-left:auto;font-weight:600;color:var(--gold)}
+#autoHoldings[data-state=active] #dFollow :is(a,button){color:#ffda90}
+#dFollow :is(a,button):hover{text-decoration:underline}
+#dfState,#dfData p,#dfList small{color:var(--sub);font-size:12px}
+#dfState[data-live]{color:var(--ink);font-size:13px;font-weight:600}
+#dfList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:8px;max-height:240px;overflow:auto;list-style:none;padding:0;margin:9px 0 6px}
+#dfList:empty{display:none}
+#dfList li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 12px;border-radius:10px;background:#f5f7f9;padding:10px 13px;border:1px solid var(--border)}
+#autoHoldings[data-state=active] #dfList li{background:#ffffff0b}
+#dfList strong{font-size:14px;overflow-wrap:anywhere}
+#dfList b{font-size:18px;text-align:right}
+#dfList small:last-child{text-align:right}
+#dfList .dfEstimate{color:var(--gold)}
+#autoHoldings[data-state=active] #dfList .dfEstimate{color:#ffda90}
+#dfData p{margin-top:5px;line-height:1.6}
+@container (max-width:570px){
+ #dfState{order:1;flex-basis:100%}
+ #dfList{max-height:310px}
+ #dfList li{gap:3px 6px;padding:9px 10px}
+ #dfList b{font-size:16px}
+ #dfList small{font-size:11px}
+}
 #dHours{--accent:#966212;--bar:#d0a152;--track:#e5eaed;--surface:#f8fafb;--badge:#fcf1dc;margin-top:11px;border-top:1px solid var(--border);font-size:13px;color:var(--ink)}
 #autoHoldings[data-state=active] #dHours{--accent:#ffdb91;--bar:#ecc271;--track:#ffffff20;--surface:#ffffff09;--badge:#ffda9017}
 #dHours summary,.dhTitle,.dhAction,#dhTotals,#dhTotals span,.dhTools,.dhTools label{display:flex;align-items:center}
@@ -698,7 +723,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #dhBars i{width:4px;background:var(--bar);border-radius:2px;min-height:2px}
 #dhBars .dhZero{background:var(--sub);opacity:.4}
 #dhStatus,.dhTools,#dhNote,#dhTotals,#dhRange{color:var(--sub)}
-#dhTotals{gap:clamp(18px,3vw,44px);margin-left:clamp(0px,2vw,30px)}
+#dhTotals{gap:8px clamp(14px,2vw,34px);flex-wrap:wrap;margin-left:clamp(0px,1vw,18px)}
 #dhTotals span{gap:9px;white-space:nowrap}
 #dhTotals b{font-size:20px;line-height:1.35;color:var(--ink)}
 #dhTotals #dhWins{color:var(--green)}
@@ -732,6 +757,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #dhRows .dhOutcome,#dhRows .dhRate{color:var(--sub);font-size:12px;text-align:right}
 #dhRows .dhHead strong{white-space:nowrap}
 #dhRows .dhRate b{font-weight:600}
+#dhRows .dhPnl{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 6px;border-top:1px solid var(--border);margin-top:9px;padding-top:8px;color:var(--sub);font-size:12px}
+#dhRows .dhPnl b{font-size:16px;line-height:1.3;overflow-wrap:anywhere}
 #dhRows .dhTrack{flex:1;height:4px;background:var(--track);border-radius:4px;overflow:hidden;margin-right:4px}
 #dhRows .dhTrack i{display:block;height:100%;border-radius:inherit;background:var(--green)}
 #dhRows .dhQuiet{border-style:dashed;background:none}
@@ -744,7 +771,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 @container (min-width:1350px){
  #dhRows:has(> :nth-child(10)){grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@container (max-width:900px){
+@container (max-width:1080px){
  #dhBars{display:none}
  #dHours summary{gap:12px}
  #dhTotals{gap:16px;margin:0}
@@ -752,13 +779,13 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  #dhTotals b{font-size:18px}
 }
 @container (max-width:760px){
+ #dHours summary{display:grid;grid-template-columns:1fr auto;gap:8px}
+ .dhAction{grid-area:1/2}
+ #dhTotals,#dhStatus{grid-column:1/-1}
  #dhRows{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  #dhRows .dhCard{padding:11px 12px}
 }
 @container (max-width:640px){
- #dHours summary{display:grid;grid-template-columns:1fr auto;gap:8px}
- .dhAction{grid-area:1/2}
- #dhTotals,#dhStatus{grid-column:1/-1}
  #dhTotals{gap:6px 14px;flex-wrap:wrap;font-size:12px}
  #dhTotals #dhWinRate{font-size:13px}
  #dhPeriod{width:100%}
@@ -774,6 +801,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 }
 @container (max-width:190px){
  #dhRows .dhHead strong{font-size:12px}
+ #dhRows .dhPnl{font-size:11px}
+ #dhRows .dhPnl b{font-size:14px}
  #dhRows .dhStats{gap:4px 8px;font-size:12px;justify-content:space-between}
  #dhRows .dhWon{border:0;padding:0}
  #dhRows .dhStats b{font-size:19px}

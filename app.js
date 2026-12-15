@@ -2501,6 +2501,105 @@ const autoCloud=(()=>{
     const p=activeD()?.position;
     holdings=p?[{period:selected,p,id:'D',label:'D '+liveNames.D}]:[];
  }
+ // 仅接收管理员从订单页主动打开的窗口通道，不与模拟账本、K 线标注共享账户信息。
+ const follow=(()=>{
+    const status=$('dfState'),list=$('dfList'),stop=$('dfStop');
+    let port=null,ready=false,start=0,asked=0,snapshot=null,signature=null;
+    function clear(note){
+       snapshot=null;signature=null;
+       if(list.childElementCount)list.replaceChildren();
+       $('dfData').hidden=true;
+       status.removeAttribute('data-live');
+       text('dfState',note);
+    }
+    function disconnect(){
+       if(port){port.postMessage({type:'disconnect'});port.close()}
+       port=null;ready=false;stop.hidden=true;$('dfLink').hidden=false;
+       clear('联动已停止，请从订单后台重新打开。');
+    }
+    function pause(note='已暂停跟单核对'){
+       if(!port)return;
+       if(start)port.postMessage({type:'follow',start:0});
+       start=asked=0;
+       clear(note);
+    }
+    function valid(row){
+       return row&&typeof row.label==='string'&&typeof row.currency==='string'&&
+         [row.longCount,row.shortCount].every(v=>Number.isSafeInteger(v)&&v>=0)&&row.longCount+row.shortCount>0&&
+         (row.source==='waiting'||(['mt4','estimate'].includes(row.source)&&Number.isFinite(row.amount)&&Number.isSafeInteger(row.asOf)));
+    }
+    function draw(now){
+       const {followers}=snapshot;
+       const fresh=followers.map(r=>r.source!=='waiting'&&r.asOf<=now+10&&now-r.asOf<(r.source==='mt4'?15:10));
+       const key=fresh.join();
+       if(signature===key)return;
+       signature=key;
+       const orders=followers.reduce((n,r)=>n+r.longCount+r.shortCount,0);
+       text('dfState',followers.length?'跟单 '+followers.length+' 户 · 黄金持仓 '+orders+' 笔':'当前无跟单 · 已核对授权账户');
+       status.dataset.live='';
+       const rows=document.createDocumentFragment();
+       followers.forEach((r,i)=>{
+          const item=line(rows,'li','');
+          line(item,'strong',r.label);
+          line(item,'b',fresh[i]?signed(r.amount)+' '+r.currency:'待更新',fresh[i]?tone(r.amount):'');
+          const sides=[r.longCount?'多 '+r.longCount+' 笔':'',r.shortCount?'空 '+r.shortCount+' 笔':''].filter(Boolean);
+          line(item,'small',sides.join(' · '));
+          const source=r.source==='mt4'?'MT4 实报':'ScoreCM 预估';
+          line(item,'small',fresh[i]?source+' · '+quoteTime(r.asOf).slice(-8):'暂无有效浮盈',
+             fresh[i]&&r.source==='estimate'?'dfEstimate':'');
+       });
+       list.replaceChildren(rows);
+       $('dfData').hidden=false;
+    }
+    function update(){
+       if(!port||!ready)return;
+       if(document.hidden||$('autoHoldings').hidden)return pause();
+       const now=Date.now()/1000,d=activeD();
+       if(error||!d||Math.abs(now-data.heartbeat)>55||(d.position&&
+          (data.market!=='open'||Math.abs(now-data.quoteTime)>10)))return pause('云端数据待核对，已暂停跟单统计');
+       if(!d.position)return pause('D 当前空仓 · 暂无跟单核对');
+       if(start!==d.position.start){
+          clear('正在核对已授权的黄金持仓…');
+          start=d.position.start;asked=0;
+       }
+       if(snapshot&&Math.abs(now-snapshot.now)>12)clear('订单数据过期，正在重新核对…');
+       if(snapshot)draw(now);
+       if(!asked||now-asked>=4){
+          if(asked&&!snapshot)clear('等待订单后台更新…');
+          asked=now;
+          port.postMessage({type:'follow',start});
+       }
+    }
+    const token=/^#dfollow-([a-f0-9]{32})$/.exec(location.hash);
+    if(token){
+       history.replaceState(null,'',location.pathname+location.search);
+       if(window.opener&&location.origin==='https://yangjiecan.github.io'&&location.pathname==='/gold-watch/'){
+          const channel=new MessageChannel();
+          port=channel.port1;
+          port.onmessage=({data:msg})=>{
+             if(!port||msg?.type==='disconnect')return disconnect();
+             if(msg?.type==='ready'){ready=true;update();return}
+             if(msg?.type==='unavailable'){clear('跟单浮盈更新中断，正在重试…');return}
+             if(msg?.type!=='followers'||!start||msg.start!==start||document.hidden)return;
+             if(!Number.isSafeInteger(msg.now)||Math.abs(Date.now()/1000-msg.now)>12||
+                !Array.isArray(msg.followers)||!msg.followers.every(valid))return clear('跟单数据待核对');
+             snapshot=msg;signature=null;update();
+          };
+          port.onmessageerror=disconnect;
+          window.opener.postMessage({type:'gold-follow-ready',nonce:token[1]},
+            'https://gold-orders.gold-watch-3e72c8b84.workers.dev',[channel.port2]);
+          window.opener=null;
+          clear('正在连接管理员订单后台…');
+          stop.hidden=false;$('dfLink').hidden=true;
+          stop.onclick=disconnect;
+          setTimeout(()=>{if(port&&!ready)disconnect()},15000);
+          window.addEventListener('pagehide',disconnect,{once:true});
+          window.addEventListener('offline',()=>pause('网络中断，已暂停跟单统计'));
+          document.addEventListener('visibilitychange',update);
+       }
+    }
+    return {update,pause};
+ })();
  // 云端公开模拟成交。按成交序号补齐，按成交价、时刻和方向聚合，不接入 MT4 或手动账户。
  const entryAlerts=(()=>{
     const banner=$('entryBanner'),voice=$('entryVoice');
@@ -3169,7 +3268,7 @@ const autoCloud=(()=>{
     const day=86400;
     const date=t=>stamp(t).slice(0,10);
     const hour=t=>Math.floor((t+28800)/3600)%24;
-    const empty=()=>({n:0,wins:0,losses:0});
+    const empty=()=>({n:0,wins:0,losses:0,netUnits:0});
     const sum=rows=>rows.reduce((out,r)=>{
        for(const k of Object.keys(out))out[k]+=r[k];
        return out;
@@ -3223,11 +3322,16 @@ const autoCloud=(()=>{
              if(![1,-1].includes(r.side)||!Number.isFinite(r.entry)||!Number.isFinite(r.exit)||
                 Math.abs((r.exit-r.entry)*r.side*10000-net)>.501)throw Error();
              h.n++;
+             h.netUnits+=net;
              if(net>0)h.wins++;
              if(net<0)h.losses++;
           }
        }
        book={...range,through:d.n,rows,total:sum(rows)};
+    }
+    function netAmount(el,r){
+       el.textContent=r.n?signed(r.netUnits/10000):'—';
+       el.className=tone(r.netUnits);
     }
     function hourCard(list,i,r,count){
        const card=line(list,'li','',count?'dhCard':'dhCard dhQuiet');
@@ -3248,6 +3352,8 @@ const autoCloud=(()=>{
        line(track,'i','').style.width=(r.n?r.wins/r.n*100:0)+'%';
        result.append('胜率 ');
        line(result,'b',rate(r.wins,r.n));
+       const pnl=line(card,'div','已平仓盈亏','dhPnl');
+       netAmount(line(pnl,'b',''),r);
     }
     function render(d){
        const {from,until}=book,start=d.position?.start;
@@ -3256,11 +3362,12 @@ const autoCloud=(()=>{
        const key=[book.since,from,until,book.through,open,all,d.interrupted].join('/');
        if(rendered===key)return;
        rendered=key;
-       text('dhRange',date(from)+(until-from>day?' 至 '+date(until-day):'')+' · 北京时间');
+       text('dhRange',date(from)+(until-from>day?' 至 '+date(until-day):'')+' · 北京时间 · 云端模拟（美元）');
        const t=book.total,counts=book.rows.map((r,i)=>r.n+Number(i===open)),max=Math.max(1,...counts);
        text('dhCount',(t.n+Number(open>=0))+' 笔');
        text('dhWins',t.wins+' 笔');
        text('dhWinRate',rate(t.wins,t.n));
+       netAmount($('dhNet'),t);
        const bars=$('dhBars'),body=$('dhRows');
        bars.replaceChildren();body.replaceChildren();
        book.rows.forEach((r,i)=>{
@@ -3764,6 +3871,7 @@ const autoCloud=(()=>{
     $('autoRefresh').disabled=loading;
     entryAlerts.expire();
     showHoldings(missing,lag,quoteOK);
+    follow.update();
     hourlyD.show(error||missing||lag);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
@@ -3809,7 +3917,7 @@ const autoCloud=(()=>{
     finally{loading=false;updated=Date.now();paint()}
  }
  function tick(){
-    if($('autoCloud').hidden){entryAlerts.reset();return}
+    if($('autoCloud').hidden){follow.pause();entryAlerts.reset();return}
     if(document.hidden&&!entryAlerts.background())return;
     paint();
     const active=hasPositions();
