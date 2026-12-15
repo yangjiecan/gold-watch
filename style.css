@@ -746,12 +746,28 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .dvRow+.dvRow{margin-top:6px}
 .dvRow b{color:var(--ink);font-size:16px;margin-left:3px}
 #dVersions.dvThree #dvCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dvVolume{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:10px}
+#dvVolume span{font-size:12px;font-weight:600}
+#dvVolume span:not(.down){color:var(--green)}
+#dVersions.dvFour #dvCards{grid-template-columns:repeat(4,minmax(0,1fr))}
+#dVersions.dvFour article:last-child{border-color:var(--dv-accent)}
+#dVersions.dvFour #dvRates{gap:clamp(10px,1.5vw,26px)}
+#dVersions.dvFour .dvScore{flex-wrap:wrap;gap:3px 7px}
 #dvCards .profitFields{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:9px;border-top:1px solid var(--border)}
 #dvCards .profitFields>div{flex-direction:column}
 #dvCards .profitFields b{font-size:15px}
+@container (max-width:1160px){
+ #dVersions.dvFour #dvCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dVersions.dvFour summary{display:grid;grid-template-columns:1fr auto;gap:9px}
+ #dVersions.dvFour .dvAction{grid-area:1/2}
+ #dVersions.dvFour #dvRates,#dVersions.dvFour #dvStatus{grid-column:1/-1}
+ #dVersions.dvFour #dvRates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+}
 @container (max-width:990px){
  #dVersions.dvThree #dvCards{grid-template-columns:1fr}
  #dvCards .profitFields{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #dVersions.dvFour #dvCards .profitFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dVersions.dvFour .dvScore small{width:100%}
 }
 @container (max-width:890px){
  #dVersions summary{display:grid;grid-template-columns:1fr auto;gap:9px}
@@ -763,6 +779,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 }
 @container (max-width:620px){
  #dvCards{grid-template-columns:1fr}
+ #dVersions.dvFour #dvCards{grid-template-columns:1fr}
+ #dVersions.dvFour #dvRates{grid-template-columns:1fr 1fr}
  #dvCards .profitFields{grid-template-columns:repeat(2,minmax(0,1fr))}
  #autoPosition .profitFields{padding:9px 4px;gap:2px;font-size:11px}
  #autoPosition .profitFields>div{flex-direction:column;align-items:center}

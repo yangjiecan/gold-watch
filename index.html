@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=728edbc424">
+<link rel="stylesheet" href="style.css?v=a7ac67c129">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -61,10 +61,13 @@
   </summary>
   <div id="dvDetail" hidden>
    <p id="dvSince"></p>
+   <div id="dvVolume" hidden></div>
    <div id="dvCards"></div>
+   <p id="dvEarlier" hidden></p>
    <p id="dvPrevious" hidden></p>
    <p id="dvRule"></p>
    <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
+   <p id="dvSeven" hidden>V7 与 V4 同时、同价、同方向模拟开仓，沿用 V6 分段锁盈。遇到震荡、突破不足、B 同向、箱体突破、5 分钟趋势未确认，或连续亏损两笔后的 30 分钟内，止盈目标收至初始风险的 60%，照常开仓。</p>
   </div>
   <p>每笔平仓更新胜率，每 5 笔复盘。仅 V4 用于开平仓提醒和跟单核对，静默版需确认后才切换。</p>
  </details>
@@ -628,5 +631,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js"></script>
-<script src="app.js?v=189f17b8c1"></script>
+<script src="app.js?v=33023daa1a"></script>
 </body></html>
