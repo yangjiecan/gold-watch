@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=fb589a513f">
+<link rel="stylesheet" href="style.css?v=4119ee69f5">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -68,8 +68,9 @@
    <p id="dvRule"></p>
    <p id="dvSix" hidden>V6 在 V4 入场前检查震荡和突破力度。浮盈达到初始风险的 40% 时先保护 5%，达到 65% 和 85% 时，保护线分别跟在最高浮盈下方 25% 和 15% 的初始风险处。</p>
    <p id="dvSeven" hidden>V7 独立开平仓。以开仓价到初始止损的距离为基准，浮盈达到 20% 时将止损移至盈利 5% 处，达到 30% 时止盈。持仓满 5 分钟后用首个有效报价检查一次，亏损或持平就平仓，盈利则继续按原计划跟踪，最长持仓 15 分钟。</p>
+   <p id="dvEight" hidden>V8 独立模拟开平仓。以原始止损距离为基准，浮盈达到 20% 后跟踪保护最高浮盈的 70%，达到 60% 时止盈。满 2 分钟检查亏损，满 3 分钟时若亏损超过原始风险的 10% 则退出，最长持仓 15 分钟。</p>
   </div>
-  <p>V4、V7 共用信号条件，各自最多持有一笔，独立开平仓并分别提醒。V5、V6 只做静默对照。跟单核对仅计 V4，分时统计可切换版本。</p>
+  <p>V4、V7 独立开平仓并分别提醒。V5、V6、V8 仅做静默对照。跟单核对仅计 V4，分时统计可切换 V4 和 V7。</p>
  </details>
  <details id="dHours" data-dv="4">
   <summary>
@@ -635,5 +636,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=a3f8002d6d"></script>
+<script src="app.js?v=98dc8e3e39"></script>
 </body></html>

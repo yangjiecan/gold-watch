@@ -3475,10 +3475,17 @@ const autoCloud=(()=>{
     const v=joint??comparison;
     const rows=joint?[v.baseline,v.trial,v.v6]:[v?.baseline,v?.trial];
     if(four)rows.push(four.v7);
+    const validStats=r=>Number.isSafeInteger(r?.n)&&r.n>=0&&Number.isSafeInteger(r.wins)&&
+       r.wins>=0&&r.wins<=r.n&&Number.isFinite(r.net)&&Number.isFinite(r.drawdown);
+    // V8 的云端账本与 dVersions 同级，仅供对照，不能混入持仓提醒或跟单。
+    const eight=data?.challenge?.sinceV8;
+    const hasEight=!!four&&eight?.version===8&&eight.id==='D'&&eight.period===60&&eight.silent===true&&
+       Number.isSafeInteger(eight.startedAt)&&eight.startedAt>0&&eight.startedAt<=data.heartbeat&&
+       validStats(eight.v8)&&positionOK(eight.v8.position);
+    if(hasEight)rows.push(eight.v8);
     const valid=comparison?.period===60&&comparison.id==='D'&&Number.isSafeInteger(comparison.startedAt)&&
        Number.isSafeInteger(v.startedAt)&&Number.isSafeInteger(comparison.currentVersion)&&Number.isSafeInteger(comparison.candidateVersion)&&
-       rows.every(r=>Number.isSafeInteger(r?.n)&&r.n>=0&&Number.isSafeInteger(r.wins)&&r.wins>=0&&r.wins<=r.n&&
-          Number.isFinite(r.net)&&Number.isFinite(r.drawdown));
+       rows.every(validStats);
     const wait=unavailable||!valid;
     $('dvDetail').hidden=$('dvRates').hidden=wait;
     $('dvStatus').hidden=!wait;
@@ -3486,20 +3493,23 @@ const autoCloud=(()=>{
        text('dvStatus',!unavailable&&comparison===null?'等待正式版空仓后开始对照':'等待云端更新');
        return;
     }
-    const labels=['V4 提醒','V'+comparison.candidateVersion+' 静默','V6 静默','V7 提醒'];
+    const labels=['V4 提醒','V'+comparison.candidateVersion+' 静默','V6 静默','V7 提醒','V8 静默'];
     const entries=r=>r.entries??(r.n+r.interrupted+Number(!!r.position));
     const quickSince=four?.v7.quickExitSince;
-    const key=[v.startedAt,rows.length,quoteOK,quickSince,...rows.flatMap(r=>
+    const key=[v.startedAt,rows.length,quoteOK,quickSince,hasEight&&eight.startedAt,...rows.flatMap(r=>
        [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.position?.floating,r.position?.peakProfit,
-        r.position?.protectedProfit,r.position?.stage,r.filtered,r.recent?.through,r.shortened,r.caution,r.entries])].join('/');
+        r.position?.protectedProfit,r.position?.stage,r.filtered,r.recent?.through,r.recent?.wins,r.recent?.net,r.shortened,r.caution,r.entries])].join('/');
     if(key===compared)return;
     compared=key;
     section.classList.toggle('dvThree',!!three&&!four);
-    section.classList.toggle('dvFour',!!four);
-    text('dvSince',(four?'四版同期':three?'三版同期':'V4 / V5 同期')+' · 北京 '+stamp(v.startedAt).slice(0,19)+' 起 · 美元 · 不受下方日期筛选影响'+
+    section.classList.toggle('dvFour',!!four&&!hasEight);
+    section.classList.toggle('dvFive',hasEight);
+    text('dvSince',(four?'V4–V7 同期':three?'三版同期':'V4 / V5 同期')+' · 北京 '+stamp(v.startedAt).slice(0,19)+' 起'+
+       (hasEight?'　V8 单独统计 · 北京 '+stamp(eight.startedAt).slice(0,19)+' 起':'')+' · 美元 · 不受下方日期筛选影响'+
        (quickSince?'。V7 新规则自北京 '+stamp(quickSince).slice(0,19)+' 起用于新仓，累计统计含旧单。':''));
     $('dvVolume').hidden=!four;
     $('dvSeven').hidden=!four;
+    $('dvEight').hidden=!hasEight;
     $('dvEarlier').hidden=!four||!three;
     if(four){
        const count=entries(v.baseline),actual=entries(v.v7);
@@ -3524,7 +3534,8 @@ const autoCloud=(()=>{
     const rates=$('dvRates'),cards=$('dvCards');
     rates.replaceChildren();cards.replaceChildren();
     // 有成交提醒的版本并排靠前，后面是静默版。
-    for(const i of four?[0,3,1,2]:rows.map((_,index)=>index)){
+    const order=hasEight?[0,3,1,2,4]:four?[0,3,1,2]:rows.map((_,index)=>index);
+    for(const i of order){
        const r=rows[i],version=i+4;
        const label=labels[i];
        const group=line(rates,'span','','dvScore');
@@ -3532,7 +3543,8 @@ const autoCloud=(()=>{
        if(i===0||i===3)versionTag(group,version,'提醒').classList.add('dvLabel');
        else line(group,'span',label,'dvLabel');
        line(group,'b',rate(r.wins,r.n));
-       line(group,'small',r.wins+' 胜 / '+r.n+' 笔');
+       line(group,'small',r.wins+' 胜 / '+r.n+' 笔'+(version===8?' · 另计':''));
+       if(version===8)group.title='V8 单独统计 · 北京 '+stamp(eight.startedAt).slice(0,19)+' 起';
        const card=line(cards,'article','');
        card.dataset.dv=version;
        const title=line(card,'div','','dvRow dvHeading');
@@ -3553,6 +3565,7 @@ const autoCloud=(()=>{
           const legacy=r.position&&!r.checkAt;
           line(card,'p',legacy?'本单沿用开仓时的退出规则':'初始风险的 20% 启动保护 · 30% 止盈');
        }
+       if(version===8)line(card,'p','单独起算 · 北京 '+quoteTime(eight.startedAt));
        const batch=r.recent;
        const last=batch?'第 '+(batch.through-4)+'–'+batch.through+' 笔 · '+batch.wins+' 胜 · '+signed(batch.net)+' 美元':'等待首组复盘';
        line(card,'p',last+'　'+(batch?'下一组':'本组')+' '+r.n%5+'/5');
