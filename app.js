@@ -3452,7 +3452,7 @@ const autoCloud=(()=>{
     }else{
        card.dataset.state=active?'active':'flat';
        text('holdingCount',active?holdings.map(h=>'V'+h.version).join('、')+' 持仓中':
-          activeSeven()?'当前无持仓':'V4 空仓');
+          activeSeven()?'V4、V7 空仓':'V4 空仓');
        showPair(list,quoteOK);
     }
     if(!extra.hidden){
@@ -3481,13 +3481,14 @@ const autoCloud=(()=>{
     const eight=data?.challenge?.sinceV8;
     const hasEight=!!four&&eight?.version===8&&eight.id==='D'&&eight.period===60&&eight.silent===true&&
        Number.isSafeInteger(eight.startedAt)&&eight.startedAt>0&&eight.startedAt<=data.heartbeat&&
-       validStats(eight.v8)&&positionOK(eight.v8.position);
+       validStats(eight.v8);
     if(hasEight)rows.push(eight.v8);
     const valid=comparison?.period===60&&comparison.id==='D'&&Number.isSafeInteger(comparison.startedAt)&&
        Number.isSafeInteger(v.startedAt)&&Number.isSafeInteger(comparison.currentVersion)&&Number.isSafeInteger(comparison.candidateVersion)&&
        rows.every(validStats);
     const wait=unavailable||!valid;
     $('dvDetail').hidden=$('dvRates').hidden=wait;
+    $('dvSilentCount').hidden=wait;
     $('dvStatus').hidden=!wait;
     if(wait){
        text('dvStatus',!unavailable&&comparison===null?'等待正式版空仓后开始对照':'等待云端更新');
@@ -3496,11 +3497,25 @@ const autoCloud=(()=>{
     const labels=['V4 提醒','V'+comparison.candidateVersion+' 静默','V6 静默','V7 提醒','V8 静默'];
     const entries=r=>r.entries??(r.n+r.interrupted+Number(!!r.position));
     const quickSince=four?.v7.quickExitSince;
-    const key=[v.startedAt,rows.length,quoteOK,quickSince,hasEight&&eight.startedAt,...rows.flatMap(r=>
-       [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.position?.floating,r.position?.peakProfit,
+    // 静默仓只在对照区读各自的持仓快照，不能据开平仓笔数推断，也不参与提醒。
+    const stateLabel={flat:'空仓',waiting:'待核对',long:'持仓 · 做多',short:'持仓 · 做空'};
+    const isHeld=state=>state==='long'||state==='short';
+    const silentState=rows.map(({position:p},i)=>{
+       if(i===0||i===3)return null;
+       if(p===null&&(quoteOK||data.market==='closed'))return 'flat';
+       if(!quoteOK||!p||!positionOK(p)||p.start>data.quoteTime)return 'waiting';
+       return p.side===1?'long':'short';
+    });
+    const key=[v.startedAt,rows.length,quoteOK,quickSince,hasEight&&eight.startedAt,...silentState,...rows.flatMap(r=>
+       [r.n,r.wins,r.net,r.drawdown,r.interrupted,r.position?.start,r.position?.entry,r.position?.floating,r.position?.peakProfit,
         r.position?.protectedProfit,r.position?.stage,r.filtered,r.recent?.through,r.recent?.wins,r.recent?.net,r.shortened,r.caution,r.entries])].join('/');
     if(key===compared)return;
     compared=key;
+    const silentRows=silentState.filter(Boolean);
+    const held=silentRows.filter(isHeld).length;
+    const pending=silentRows.includes('waiting');
+    text('dvSilentCount','静默持仓 '+(pending?'—':held)+' / '+silentRows.length);
+    $('dvSilentCount').dataset.held=String(held>0);
     section.classList.toggle('dvThree',!!three&&!four);
     section.classList.toggle('dvFour',!!four&&!hasEight);
     section.classList.toggle('dvFive',hasEight);
@@ -3540,26 +3555,37 @@ const autoCloud=(()=>{
        const label=labels[i];
        const group=line(rates,'span','','dvScore');
        group.dataset.dv=version;
-       if(i===0||i===3)versionTag(group,version,'提醒').classList.add('dvLabel');
-       else line(group,'span',label,'dvLabel');
+       const head=line(group,'span','','dvTop');
+       const marked=stateLabel[silentState[i]],open=isHeld(silentState[i]);
+       if(marked){
+          line(head,'span',label,'dvLabel');
+          line(head,'span',marked,'dvPosition');
+          group.dataset.held=String(open);
+       }else versionTag(head,version,'提醒').classList.add('dvLabel');
        line(group,'b',rate(r.wins,r.n));
        line(group,'small',r.wins+' 胜 / '+r.n+' 笔'+(version===8?' · 另计':''));
        if(version===8)group.title='V8 单独统计 · 北京 '+stamp(eight.startedAt).slice(0,19)+' 起';
        const card=line(cards,'article','');
        card.dataset.dv=version;
+       if(marked)card.dataset.held=String(open);
        const title=line(card,'div','','dvRow dvHeading');
        if(i===0||i===3)versionTag(title,version);
        else line(title,'strong',label);
        const stage=r.position?.stage;
-       const state=r.position?(quoteOK?(stage?'第 '+stage+' 档保护':'模拟持仓中'):'报价待更新'):'空仓';
+       const state=marked||(r.position?(quoteOK?(stage?'第 '+stage+' 档保护':'模拟持仓中'):'报价待更新'):'空仓');
        line(title,'span',state+' · 中断 '+r.interrupted+' 笔');
+       if(open){
+          const p=r.position;
+          line(card,'p','北京 '+quoteTime(p.start)+' 开仓 · '+fmt(p.entry)+
+             (stage?' · 第 '+stage+' 档保护':''),'dvEntry');
+       }
        line(card,'p','开仓 '+entries(r)+' 笔 · 已平 '+r.n+' 笔 · 赢 '+r.wins+' 笔');
        const money=line(card,'div','','dvRow');
        const net=line(money,'span','已平仓盈亏 ');
        line(net,'b',r.n?signed(r.net):'—',tone(r.net));
        const dd=line(money,'span','最大回撤 ');
        line(dd,'b',r.n?fmt(r.drawdown):'—');
-       if(r.position&&quoteOK)profitFields(card,r.position,true);
+       if(r.position&&quoteOK&&(!marked||open))profitFields(card,r.position,true);
        if(i===2&&r.filters)line(card,'p','额外过滤 · 震荡 '+r.filters.chop+' 次 · 突破不足 '+r.filters.weak+' 次 · 缺数据 '+r.filters.data+' 次');
        if(i===3){
           const legacy=r.position&&!r.checkAt;
@@ -4256,7 +4282,9 @@ const autoCloud=(()=>{
     if(document.hidden&&!entryAlerts.background())return;
     paint();
     const versions=data?.challenge?.dVersions;
-    const active=hasPositions()||versions?.trial?.position||versions?.sinceV6?.v6?.position||versions?.sinceV7?.v7?.position;
+    const latest=versions?.sinceV7??versions?.sinceV6??versions;
+    const active=hasPositions()||latest?.trial?.position||latest?.v6?.position||latest?.v7?.position||
+       data?.challenge?.sinceV8?.v8?.position;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(marketClock()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;

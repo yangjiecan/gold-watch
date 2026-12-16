@@ -762,6 +762,18 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #dVersions summary{list-style:none;cursor:pointer;gap:clamp(14px,2.5vw,36px);padding-top:11px}
 #dVersions summary::-webkit-details-marker{display:none}
 #dVersions summary strong{font-size:14px;white-space:nowrap}
+#dVersions .dvIntro{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px}
+#dvSilentCount,.dvPosition{color:var(--sub);font-size:12px;font-weight:600;white-space:nowrap}
+#dVersions .dvTop{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px 7px;min-width:0}
+#dVersions .dvPosition{display:inline-flex;align-items:center;gap:4px}
+#dVersions .dvPosition::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55}
+#dvSilentCount[data-held=true],#dVersions [data-held=true] .dvPosition,
+#dvCards article[data-held=true] .dvHeading span,#dVersions .dvEntry{color:var(--green);font-weight:650}
+#dVersions [data-held=true] .dvPosition::before{opacity:1}
+#dVersions [data-held=true] .dvLabel,#dvCards article[data-held=true]{
+ background:color-mix(in srgb,var(--green) 8%,var(--dv-tint));border-color:var(--green)
+}
+#dVersions [data-held=true] .dvLabel{color:var(--green)}
 #dvRates{gap:clamp(16px,3vw,42px)}
 .dvScore{white-space:nowrap;gap:8px}
 .dvScore b{font-size:19px;line-height:1.25}
@@ -836,15 +848,17 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 }
 #dVersions.dvFive summary{gap:clamp(12px,1.5vw,24px)}
 #dVersions.dvFive #dvRates{display:grid;grid-template-columns:repeat(2,minmax(0,1.16fr)) repeat(2,minmax(0,1fr)) minmax(0,1.15fr);gap:10px;flex:1;min-width:0}
-#dVersions.dvFive .dvScore{min-width:0;flex-wrap:wrap;gap:3px 6px}
+#dVersions.dvFive .dvScore{min-width:0;flex-wrap:wrap;gap:3px 6px;align-content:flex-start}
+#dVersions.dvFive #dvRates{align-items:stretch}
+#dVersions.dvFive .dvTop{width:100%;min-height:26px}
 #dVersions.dvFive .dvScore small{white-space:normal}
 #dVersions.dvFive #dvCards{grid-template-columns:repeat(5,minmax(0,1fr))}
 #dVersions.dvFive #dvCards article{min-width:0;overflow-wrap:anywhere}
 #dVersions.dvFive #dvCards .dvRow:not(.dvHeading){display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 #dVersions.dvFive #dvCards .dvRow:not(.dvHeading) b{display:block;margin:1px 0 0}
 #dVersions.dvFive #dvCards .profitFields{grid-template-columns:repeat(2,minmax(0,1fr))}
-@container (max-width:1400px){
- #dVersions.dvFive .dvScore small{width:100%}
+@container (min-width:1181px){
+ #dVersions.dvFive .dvIntro{flex-direction:column;align-items:flex-start}
 }
 @container (max-width:1180px){
  #dVersions.dvFive summary{display:grid;grid-template-columns:1fr auto;gap:9px}
@@ -865,6 +879,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 @container (max-width:440px){
  #dVersions.dvFive .dvScore{flex-direction:column;align-items:flex-start}
  #dVersions.dvFive .dvScore small{font-size:11px}
+ #dVersions.dvFive [data-held] .dvTop{flex-direction:column;align-items:flex-start}
 }
 .livePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
 .liveVersion{--dv-x:14px;--dv-y:11px;container-type:inline-size;min-width:0;padding:var(--dv-y) var(--dv-x);background:var(--dv-bg);border:1px solid var(--dv-line);border-radius:10px}
