@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=14bfe329e4">
+<link rel="stylesheet" href="style.css?v=21c36fc5f1">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -70,7 +70,55 @@
    <p id="dvSeven" hidden>V7 独立开平仓。以开仓价到初始止损的距离为基准，浮盈达到 20% 时将止损移至盈利 5% 处，达到 30% 时止盈。持仓满 5 分钟后用首个有效报价检查一次，亏损或持平就平仓，盈利则继续按原计划跟踪，最长持仓 15 分钟。</p>
    <p id="dvEight" hidden>V8 独立模拟开平仓。以原始止损距离为基准，浮盈达到 20% 后跟踪保护最高浮盈的 70%，达到 60% 时止盈。满 2 分钟检查亏损，满 3 分钟时若亏损超过原始风险的 10% 则退出，最长持仓 15 分钟。</p>
   </div>
-  <p>V4、V7 独立开平仓并分别提醒。V5、V6、V8 仅做静默对照。跟单核对仅计 V4，分时统计可切换 V4 和 V7。</p>
+  <p>V4、V7 独立开平仓并分别提醒。V5、V6、V8、V9、V10 仅做静默对照。跟单核对仅计 V4，分时统计可切换 V4 和 V7。</p>
+ </details>
+ <details id="strategyCompare">
+  <summary>
+   <strong>策略胜率与盈亏</strong>
+   <span id="scTrials"><span>V9 静默 · 等待更新</span><span>V10 静默 · 等待更新</span></span>
+   <span class="scAction"><span>展开对比</span><span>收起对比</span></span>
+  </summary>
+  <div class="scTools">
+   <div id="scRange" role="group" aria-label="按北京时间筛选开仓">
+    <button type="button" data-range="all" aria-pressed="true">累计</button>
+    <button type="button" data-range="same" aria-pressed="false">新版同期</button>
+    <button type="button" data-range="exness" aria-pressed="false">切换 Exness 后</button>
+    <button type="button" data-range="today" aria-pressed="false">今天</button>
+    <button type="button" data-range="yesterday" aria-pressed="false">昨天</button>
+    <button type="button" data-range="week" aria-pressed="false">近 7 天</button>
+    <button type="button" data-range="last30" aria-pressed="false">最近 30 笔</button>
+   </div>
+   <label>范围<select id="scGroup">
+    <option value="focus">重点策略</option><option value="d">1 分钟 D</option>
+    <option value="60">全部 1 分钟</option><option value="300">全部 5 分钟</option>
+    <option value="all">全部策略</option>
+   </select></label>
+   <label>排序<select id="scSort">
+    <option value="default">按版本</option><option value="net">盈亏从高到低</option>
+    <option value="win">胜率从高到低</option><option value="dd">回撤从小到大</option>
+    <option value="time">平均持仓从短到长</option><option value="n">平仓笔数从多到少</option>
+   </select></label>
+  </div>
+  <div id="scStatus" role="status"></div>
+  <div id="scPanel" hidden>
+   <p id="scInfo"></p>
+   <div class="scScroll" tabindex="0" role="region" aria-label="云端模拟策略对比">
+    <table aria-label="各策略已平仓表现">
+     <thead><tr><th scope="col">策略 · 周期</th><th scope="col">胜 / 已平</th><th scope="col">胜率</th>
+      <th scope="col">盈亏（美元）</th><th scope="col">最大回撤</th><th scope="col">每笔盈亏</th>
+      <th scope="col">平均持仓</th><th scope="col">最长持仓</th><th scope="col">盈利因子</th>
+      <th scope="col">最大连亏</th><th scope="col">明细覆盖</th><th scope="col">开始记录 · 北京</th></tr></thead>
+     <tbody id="scRows"></tbody>
+    </table>
+   </div>
+   <p id="scNotes"></p>
+   <p>按北京时间开仓日分组，每笔模拟 1 盎司。仅计已平仓，持仓和中断不计胜负。最大回撤按累计已平仓盈亏从峰值到低点计算，起点为零。盈利因子为总盈利除以总亏损绝对值，无亏损时显示「—」。</p>
+   <p>少于 30 笔标为小样本。累计明细不足时，持仓时长、盈利因子和连亏仅按可核实的最近明细计算，最多 600 笔。筛选期内缺少明细的策略标为「缺档」。</p>
+  </div>
+  <div class="scRules">
+   <p><b>V9 · 趋势过滤</b>沿用 V7，30 分钟和 1 小时同时反向时跳过，缺少已收盘行情时等待。</p>
+   <p><b>V10 · 点差过滤</b>同时通过 V3、V4 入场条件，点差上限为近期平均波幅的 10%。两版均独立开仓，按 V7 规则平仓。</p>
+  </div>
  </details>
  <details id="dHours" data-dv="4">
   <summary>
@@ -636,5 +684,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=0636883049"></script>
+<script src="app.js?v=3cfec87889"></script>
 </body></html>
