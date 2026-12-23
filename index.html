@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=60470cecd7">
+<link rel="stylesheet" href="style.css?v=04b0b8b31a">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -38,6 +38,12 @@
   <span id="holdingCount" role="status">连接中</span>
   <span id="holdingTime"></span>
   <button type="button" id="autoRefresh" aria-label="刷新云端模拟持仓和复盘">刷新</button>
+ </div>
+ <div id="riskLight" class="riskLight" hidden role="status" aria-live="polite">
+  <span id="rlBadge" class="rlBadge">🟢 正常执行</span>
+  <span id="rlMain" class="rlMain"></span>
+  <span id="rlNext" class="rlNext"></span>
+  <span id="rlMeta" class="rlMeta">观察模式 · 不拦截模拟</span>
  </div>
  <div id="autoPosition"></div>
  <section id="dFollow" aria-label="管理员跟单账户">
@@ -697,5 +703,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=08e766219a"></script>
+<script src="app.js?v=7c1ef65639"></script>
 </body></html>

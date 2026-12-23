@@ -976,6 +976,15 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #intradayLab .idBadge{background:#0e7a63;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;margin-right:6px}
 #intradayLab .idBadge.ab{background:#3d5a80}
 #intradayLab .idTag{font-size:11px;color:var(--sub);margin-left:6px;padding:1px 6px;border-radius:4px;border:1px solid var(--border)}
+.riskLight{margin:8px 0 4px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:12px;line-height:1.5;background:rgba(14,122,99,.06)}
+.riskLight[data-level="yellow"]{background:rgba(196,130,14,.10);border-color:rgba(196,130,14,.38)}
+.riskLight[data-level="red"]{background:rgba(205,48,48,.11);border-color:rgba(205,48,48,.42)}
+.rlBadge{font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;color:#fff;background:#0e7a63}
+.riskLight[data-level="yellow"] .rlBadge{background:#b7791f}
+.riskLight[data-level="red"] .rlBadge{background:#c53030}
+.rlMain{color:var(--ink);font-weight:500}
+.rlNext{color:var(--sub)}
+.rlMeta{margin-left:auto;color:var(--sub);font-size:11px;white-space:nowrap}
 #intradayLab .idStats{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub)}
 #intradayLab .idStats b{color:var(--ink);margin-left:4px}
 #intradayLab .idPos{background:var(--id-surface);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6}

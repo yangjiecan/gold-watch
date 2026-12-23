@@ -3779,6 +3779,29 @@ const autoCloud=(()=>{
     }
     return {show,refresh};
  })();
+ let riskGuardKey='';
+ function showRiskGuard(unavailable){
+    const box=$('riskLight');
+    if(!box)return;
+    const rg=data?.riskGuard;
+    if(!rg||!['green','yellow','red'].includes(rg.level)){box.hidden=true;riskGuardKey='';return}
+    box.hidden=false;
+    const next=rg.upcoming?.[0]??null,news=rg.recentNews?.[0]??null;
+    const key=[unavailable,rg.level,rg.spread,rg.sourcesReady,rg.reasons?.map(r=>r.text).join('|'),next?.at,next?.title,news?.at,news?.title].join('/');
+    if(key===riskGuardKey)return;
+    riskGuardKey=key;
+    box.dataset.level=rg.level;
+    text('rlBadge',rg.emoji+' '+rg.label);
+    const spText=Number.isFinite(rg.spread)?'点差 $'+rg.spread.toFixed(2):'';
+    const topReason=rg.reasons?.length?rg.reasons.slice(0,2).map(r=>r.text).join('；'):rg.advice;
+    text('rlMain',[topReason,spText].filter(Boolean).join(' · '));
+    const nextParts=[];
+    if(next)nextParts.push('下场：'+next.title+'（北京 '+stamp(next.at).slice(5,16)+'）');
+    else nextParts.push('未来 7 日暂未排期高危数据');
+    if(news)nextParts.push('快讯：'+news.title);
+    text('rlNext',nextParts.join(' · '));
+    text('rlMeta','观察模式 · 不拦截模拟 · '+(rg.sourcesReady??0)+'/'+(rg.sourcesTotal??6)+' 官方源'+(unavailable?' · 待更新':''));
+ }
  let intradayKey='';
  function showIntraday(unavailable,quoteOK){
     const section=$('intradayLab');
@@ -4488,6 +4511,7 @@ const autoCloud=(()=>{
     showDVersions(error||missing||lag,quoteOK);
     strategyCompare.show(error||missing||lag,quoteOK);
     showIntraday(error||missing||lag,quoteOK);
+    showRiskGuard(error||missing||lag);
     hourlyD.show(error||missing||lag);
     showChallenge(missing,lag,quoteOK);
     if($('autoPanel').hidden)return;
