@@ -3650,6 +3650,8 @@ const autoCloud=(()=>{
        const group=data?.challenge?.sinceV9,id=data?.intraday;
        const books=[
           ...(id?[{name:'Z1 噪声带',b:id.z1,noTake:true},{name:'S6 伦敦ORB',b:id.s6,noTake:false}]:[]),
+          ...(id?.z1ny?[{name:'Z1-NY 对照',b:id.z1ny,noTake:true}]:[]),
+          ...(id?.s6ny?[{name:'S6-NY 对照',b:id.s6ny,noTake:false}]:[]),
           {name:'V9 静默',b:group?.v9,noTake:false},{name:'V10 静默',b:group?.v10,noTake:false}
        ];
        const key=books.flatMap(({name,b,noTake})=>[name,trialState(b,noTake),b?.n,b?.wins,b?.net,b?.netR]).join('/');
@@ -3667,7 +3669,7 @@ const autoCloud=(()=>{
           }
        }
     }
-    const focus=['intraday-900-Z1','intraday-300-S6','4-60-D','7-60-D','9-60-D','10-60-D','8-60-D','6-60-D','5-60-D','3-60-D',
+    const focus=['intraday-900-Z1','intraday-900-Z1-NY','intraday-300-S6','intraday-300-S6-NY','4-60-D','7-60-D','9-60-D','10-60-D','8-60-D','6-60-D','5-60-D','3-60-D',
        '4-60-B','4-300-A','4-300-B','3-300-B','4-300-D'];
     function visible(r,group){
        if(group==='focus')return focus.includes(r.key);
@@ -3772,7 +3774,7 @@ const autoCloud=(()=>{
        if(!section.open||busy||document.hidden)return;
        const c=data?.challenge,d=c?.dVersions;
        const key=[activeD(),activeSeven(),d?.trial,d?.sinceV6?.v6,c?.sinceV8?.v8,c?.sinceV9?.v9,c?.sinceV9?.v10,
-          data?.intraday?.z1,data?.intraday?.s6].map(b=>b?.n).join('/');
+          data?.intraday?.z1,data?.intraday?.s6,data?.intraday?.z1ny,data?.intraday?.s6ny].map(b=>b?.n).join('/');
        if(revision!==key||Date.now()>=nextPoll){revision=key;refresh()}
     }
     return {show,refresh};
@@ -3785,10 +3787,10 @@ const autoCloud=(()=>{
     if(!id||!id.z1||!id.s6){section.hidden=true;intradayKey='';return}
     section.hidden=false;
     const ctx=id.context??{},h4=ctx.h4??{};
-    const books=[id.z1,id.s6];
-    const key=[id.startedAt,unavailable,quoteOK,ctx.readyDays,ctx.anchor,ctx.upper,ctx.lower,h4.available,h4.dir,h4.bars,
+    const books=[id.z1,id.s6,...(id.z1ny?[id.z1ny]:[]),...(id.s6ny?[id.s6ny]:[])];
+    const key=[id.startedAt,id.nyStartedAt,unavailable,quoteOK,ctx.readyDays,ctx.anchor,ctx.upper,ctx.lower,h4.available,h4.dir,h4.bars,
        ...books.flatMap(b=>[b.n,b.wins,b.net,b.netR,b.drawdownR,b.filtered,b.interrupted,
-          b.position?.start,b.position?.floating,b.position?.floatingR,b.lastDecision?.at,b.lastDecision?.reason])].join('/');
+          b.position?.start,b.position?.stop,b.position?.nyProtected,b.position?.floating,b.position?.floatingR,b.lastDecision?.at,b.lastDecision?.reason])].join('/');
     if(key===intradayKey)return;
     intradayKey=key;
     const h4Text=!h4.available?'预热中 ('+(h4.bars??0)+'/55 根 H4)':h4.dir===1?'偏多':h4.dir===-1?'偏空':'中性';
@@ -3818,8 +3820,9 @@ const autoCloud=(()=>{
        const card=line(cards,'article','','idCard');
        const head=line(card,'div','','idHead');
        const left=line(head,'div','');
-       line(left,'span',b.id+' · '+(b.period/60)+'m','idBadge');
+       line(left,'span',b.id+' · '+(b.period/60)+'m','idBadge'+(b.silent?' ab':''));
        line(left,'strong',b.label);
+       if(b.silent)line(left,'span','静默 A/B','idTag');
        line(head,'span',posLabel(b),b.position&&quoteOK?'up':'');
        const stats=line(card,'div','','idStats');
        const addStat=(k,v,cls='')=>{const s=line(stats,'span',k);line(s,'b',v,cls)};
@@ -3833,7 +3836,8 @@ const autoCloud=(()=>{
           const box=line(card,'div','','idPos');
           const floatText=p.floating!==null?signed(p.floating)+' $ ('+signed(p.floatingR,2)+'R)':'等待报价';
           line(box,'div','持仓：'+(p.side===1?'做多':'做空')+' @ '+fmt(p.entry)+' · 浮盈 '+floatText,p.floating!==null?tone(p.floating):'');
-          line(box,'div','止损 '+fmt(p.stop)+' (R=$'+fmt(p.risk,2)+', sp/R='+(p.spRatio*100).toFixed(1)+'%) · '+
+          const stopText=p.nyProtected?'美盘保本 '+fmt(p.stop)+'（原 '+fmt(p.origStop)+'）':'止损 '+fmt(p.stop);
+          line(box,'div',stopText+' (R=$'+fmt(p.risk,2)+', sp/R='+(p.spRatio*100).toFixed(1)+'%) · '+
              (p.take?'止盈 '+fmt(p.take):'无止盈上限')+' · 截止北京 '+stamp(p.end).slice(5,16));
        }else if(b.lastDecision?.reason){
           line(card,'p','最近判定（北京 '+stamp(b.lastDecision.at).slice(5,16)+'）：'+b.lastDecision.reason,'idMeta');
@@ -3847,7 +3851,8 @@ const autoCloud=(()=>{
           }
        }
     }
-    text('idSince','日内零隔夜独立账本自北京 '+stamp(id.startedAt).slice(0,19)+' 起运行 · 不影响任何原有策略或钉钉提醒。');
+    const nyNote=id.nyStartedAt?' · NY 美盘保本对照自北京 '+stamp(id.nyStartedAt).slice(5,16)+' 起静默并跑（不重复弹窗/钉钉）':'';
+    text('idSince','日内零隔夜独立账本自北京 '+stamp(id.startedAt).slice(0,19)+' 起运行'+nyNote+'。');
  }
  const hourlyD=(()=>{
     const day=86400;
@@ -4537,7 +4542,7 @@ const autoCloud=(()=>{
     const latest=versions?.sinceV7??versions?.sinceV6??versions;
     const active=hasPositions()||latest?.trial?.position||latest?.v6?.position||latest?.v7?.position||
        data?.challenge?.sinceV8?.v8?.position||data?.challenge?.sinceV9?.v9?.position||data?.challenge?.sinceV9?.v10?.position||
-       data?.intraday?.z1?.position||data?.intraday?.s6?.position;
+       data?.intraday?.z1?.position||data?.intraday?.s6?.position||data?.intraday?.z1ny?.position||data?.intraday?.s6ny?.position;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(marketClock()/1000)%60;
     const interval=error?10000:data?.market==='closed'?60000:sec<=25||sec>=53?3000:active?5000:12000;
