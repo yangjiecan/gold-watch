@@ -3917,7 +3917,7 @@ const autoCloud=(()=>{
        ' · US500m '+live.us500.bid.toFixed(2)+'/'+live.us500.ask.toFixed(2)+
        (live.comboSpread!==null?' · 1:7 组合点差 $'+Number(live.comboSpread).toFixed(2):''):
        (ih.available?'已接入 '+(ih.instruments??[]).join(' / ')+'，等待报价推送':'当前 Exness 账户未返回 US30/US500 品种');
-    text('ihContext','美股开盘前 10 分钟（'+(sess.dst?'夏令 北京 21:30–21:40':'冬令 北京 22:30–22:40')+'）· 3 秒回走确认 · 不限下单数、支持同时持仓多单 · 平仓结果自动推钉钉 · '+quotePart);
+    text('ihContext','美股开盘前 10 分钟（'+(sess.dst?'夏令 北京 21:30–21:40':'冬令 北京 22:30–22:40')+'）· 3 秒回走确认 · 不限下单数、支持同时持仓多单 · 仅 '+(sess.dst?'21:40':'22:40')+' 钉钉汇总战报 · '+quotePart);
     const posEl=$('ihPositions');
     posEl.replaceChildren();
     for(const p of pos){
