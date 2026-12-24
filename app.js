@@ -2567,7 +2567,8 @@ const autoCloud=(()=>{
     tag.append(' '+caption);
     return tag;
  }
- for(const version of [4,7,'Z1','S6'])versionTag($('dReminder'),version);
+ for(const version of ['Z1','S6'])versionTag($('dReminder'),version);
+ line($('dReminder'),'span','V4 / V7 已静默（仅云端记账）','idTag');
  let holdings=[],holdingKey='';
  const checks=[],composite=null;
  const hasPositions=()=>holdings.length>0;
@@ -2719,8 +2720,8 @@ const autoCloud=(()=>{
        const id=intradayOf(e);
        return id?id+' '+versionName(id):'D V'+versionOf(e)+' '+versionName(versionOf(e));
     };
-    // 完整校验服务端序号后再过滤来源，防止其他策略与 D 同价时误播或吞掉 D。
-    const included=e=>tagOf(e)!==null;
+    // 完整校验服务端序号后再过滤来源；V4 / V7 已静默，弹窗和语音仅提醒 Z1 / S6。
+    const included=e=>intradayOf(e)!==null;
     function validEvent(e){
        return !!e&&['open','close'].includes(e.kind)&&[1,-1].includes(e.side)&&
           [60,300,900].includes(e.period)&&Object.hasOwn(labels,e.source)&&
@@ -2857,7 +2858,7 @@ const autoCloud=(()=>{
           line(article,'div',summary(r));
           if(!close&&versionOf(e)===7&&e.caution)line(article,'small','缩短止盈 · '+e.caution);
        }
-       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'V4、V7、Z1、S6 独立开平仓，请核对策略和方向。仅为模拟，持仓以最新状态为准。');
+       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'Z1、S6 独立开平仓，请核对策略和方向（V4、V7 已转为静默对照）。仅为模拟，持仓以最新状态为准。');
        banner.hidden=false;
     }
     function announce(rows){
