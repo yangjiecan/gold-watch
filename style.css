@@ -974,6 +974,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #intradayLab .idCard{background:var(--id-tint);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 #intradayLab .idHead,#intradayLab .idRow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #intradayLab .idBadge{background:#0e7a63;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;margin-right:6px}
+#intradayLab .idBadge.n2{background:#1d5fa7}
 #intradayLab .idBadge.ab{background:#3d5a80}
 #intradayLab .idTag{font-size:11px;color:var(--sub);margin-left:6px;padding:1px 6px;border-radius:4px;border:1px solid var(--border)}
 .riskLight{margin:8px 0 4px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:12px;line-height:1.5;background:rgba(14,122,99,.06)}
@@ -991,9 +992,29 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #intradayLab .idDetails{margin:4px 0 0;padding:0;list-style:none;font-size:12px;color:var(--sub);display:flex;flex-direction:column;gap:3px}
 #intradayLab .idDetails li{display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--border);padding-top:3px}
 @container (max-width:760px){
- #idSummary{order:3;width:100%;gap:5px}
+ #idSummary,#ihSummary{order:3;width:100%;gap:5px}
  #intradayLab .idCards{grid-template-columns:1fr}
 }
+#indexHedgeLab{--id-surface:#fff;--id-tint:#f4f7fa;--id-accent:#895909;margin-top:11px;padding-top:11px;border-top:1px solid var(--border);color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
+#autoHoldings[data-state=active] #indexHedgeLab{--id-surface:#203141;--id-tint:#2e4355;--id-accent:#ffda90}
+#indexHedgeLab summary,#ihSummary,#ihSummary>span{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+#indexHedgeLab summary{cursor:pointer;list-style:none;gap:8px 18px}
+#indexHedgeLab summary::-webkit-details-marker{display:none}
+#indexHedgeLab summary>strong{font-size:14px}
+#ihSummary>span{background:var(--id-tint);border-radius:7px;gap:4px 9px;padding:5px 10px;color:var(--sub);font-size:12px}
+#ihSummary b{color:var(--ink);font-size:13px}
+#indexHedgeLab .scAction{margin-left:auto;color:var(--id-accent);font-weight:600;white-space:nowrap}
+#indexHedgeLab .scAction:after{content:"";display:inline-block;width:6px;height:6px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px 3px 10px}
+#indexHedgeLab[open] .scAction:after{transform:rotate(225deg);margin-bottom:0}
+#indexHedgeLab[open] .scAction span:first-child,#indexHedgeLab:not([open]) .scAction span:last-child{display:none}
+#indexHedgeLab .idMeta{margin:8px 0 0;color:var(--sub);font-size:12px;line-height:1.65}
+#indexHedgeLab .ihStats{margin-top:9px;display:flex;gap:12px 18px;flex-wrap:wrap;padding:9px 12px;border-radius:9px;background:var(--id-tint);font-size:12px;color:var(--sub)}
+#indexHedgeLab .ihStats b{color:var(--ink);margin-left:5px}
+#indexHedgeLab .ihPositions{margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+#indexHedgeLab .ihPositions:empty{display:none}
+#indexHedgeLab .ihPosCard{background:var(--id-tint);border-left:3px solid #1d5fa7;border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.55}
+#indexHedgeLab .idDetails{margin:8px 0 0;padding:0;list-style:none;font-size:12px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
+#indexHedgeLab .idDetails li{display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--border);padding-top:4px;flex-wrap:wrap}
 #strategyCompare small{margin-left:7px;color:var(--sc-accent);font-size:11px;font-weight:500}
 #strategyCompare td small{display:block;margin:2px 0 0}
 #strategyCompare :is(.scRate,.scNet){font-size:14px;font-weight:700}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=04b0b8b31a">
+<link rel="stylesheet" href="style.css?v=e77fef851f">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -124,6 +124,7 @@
   <div class="scRules">
    <p><b>Z1 · 日内噪声带（15 分钟）</b>以当日 UTC 00:00 开盘为锚，UTC 08:00–16:00（北京 16:00–24:00）收盘突破过去 20 日同刻噪声带且点差/风险 ≤ 2.5% 入场；无止盈上限，北京 04:00（UTC 20:00）前强制平仓，零隔夜。</p>
    <p><b>S6 · 伦敦 ORB（5 分钟）</b>以亚盘 UTC 00:00–07:00 高低点为箱体，UTC 07:00–15:00 首次突破且不逆 H4 趋势、点差/风险 ≤ 2.5% 入场；止损 0.8 箱体、止盈 2R，北京 04:00 强制平仓，零隔夜。</p>
+   <p><b>N2 · 美盘 ORB（5 分钟）</b>以美盘数据期 UTC 12:00–14:00（北京 20:00–22:00）高低点为箱体，UTC 14:00–17:00（北京 22:00–01:00）首次突破且 H1+H4 双周期同向共振、点差/风险 ≤ 2.5% 入场；止损 0.8 箱体、止盈 2R，北京 04:00 强制平仓，零隔夜。</p>
    <p><b>Z1-NY / S6-NY · 美盘保本对照（静默 A/B）</b>与 Z1 / S6 并行实测，不重复弹窗或钉钉推送；伦敦盘入场单在北京 21:30（UTC 13:30）后收盘浮盈 ≥ 0.5R 时止损平推至开仓保本位，Z1-NY 同时在首次突破点差超标后当日不再延迟追单。</p>
    <p><b>V9 · 趋势过滤</b>沿用 V7，30 分钟和 1 小时同时反向时跳过，缺少已收盘行情时等待。</p>
    <p><b>V10 · 点差过滤</b>同时通过 V3、V4 入场条件，点差上限为近期平均波幅的 10%。两版均独立开仓，按 V7 规则平仓。</p>
@@ -132,12 +133,24 @@
  <details id="intradayLab" hidden>
   <summary>
    <strong>日内零隔夜新策略</strong>
-   <span id="idSummary"><span>Z1 日内噪声带 · 等待预热</span><span>S6 伦敦ORB · 等待预热</span></span>
+   <span id="idSummary"><span>Z1 日内噪声带 · 等待预热</span><span>S6 伦敦ORB · 等待预热</span><span>N2 美盘ORB · 等待预热</span></span>
    <span class="scAction"><span>查看详情</span><span>收起详情</span></span>
   </summary>
   <p id="idContext" class="idMeta"></p>
   <div id="idCards" class="idCards"></div>
   <p id="idSince" class="idMeta"></p>
+ </details>
+ <details id="indexHedgeLab" hidden>
+  <summary>
+   <strong>10 点半美股指数对冲</strong>
+   <span id="ihSummary"><span>US30m(1) vs US500m(7) · 等待连接</span></span>
+   <span class="scAction"><span>查看详情</span><span>收起详情</span></span>
+  </summary>
+  <p id="ihContext" class="idMeta"></p>
+  <div id="ihPositions" class="ihPositions"></div>
+  <div id="ihStats" class="ihStats"></div>
+  <ul id="ihDetails" class="idDetails"></ul>
+  <p id="ihSince" class="idMeta"></p>
  </details>
  <details id="dHours" data-dv="4">
   <summary>
@@ -703,5 +716,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=2f2ef89f0b"></script>
+<script src="app.js?v=8a9f9208fa"></script>
 </body></html>
