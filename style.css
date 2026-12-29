@@ -502,6 +502,9 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #entryBanner:has(article[data-dv="Z1"]){--notice-accent:#5de0be}
 #entryBanner:has(article[data-dv="S6"]){--notice-accent:#c49eff}
 #entryBanner:has(article[data-dv="A1"]){--notice-accent:#2dd4bf}
+#entryBanner:has(article[data-dv="U1"]){--notice-accent:#60a5fa}
+#entryBanner:has(article[data-dv="U2"]){--notice-accent:#a78bfa}
+#entryBanner:has(article[data-dv="U3"]){--notice-accent:#34d399}
 #chartCard.chartExpanded #entryBanner{
  top:auto;right:auto;left:max(10px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
  max-height:60vh;max-height:60dvh;max-width:calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))
@@ -1295,6 +1298,72 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
  .variantView::after{margin-left:1px}
  #autoRecap{padding:8px}
  #variantHistory{padding:9px}
+}
+#us30Page{display:flex;flex-direction:column;gap:14px;margin-top:4px}
+#us30Page[hidden]{display:none}
+.us30Emblem{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#e8f0fe;border:1px solid #bfd6fc;color:#1d4ed8;font-weight:750;font-size:13px;letter-spacing:-.5px;flex-shrink:0}
+#us30Symbol{font-size:12px;font-weight:600;color:var(--sub);letter-spacing:.5px}
+.us30SessionPill{font-size:11.5px;font-weight:550;padding:3px 9px;border-radius:999px;background:#eef3f8;color:#334e68;white-space:nowrap}
+.us30SessionPill[data-tone="active"]{background:#e6f6f2;color:#066d61}
+.us30SessionPill[data-tone="open"]{background:#e8f0fe;color:#1d4ed8}
+.us30ChartCard>.canvas{height:clamp(340px,46vh,520px)}
+.us30Tools .toggle[aria-pressed="true"]{background:#eef4fb;border-color:#9fc0ea;color:#1d4ed8}
+.us30Levels{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px}
+.us30Levels b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.us30Overview{padding:16px 20px}
+.us30OverviewHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.us30OverviewHead h2{margin:0 0 4px;font-size:16px}
+.us30OverviewHead p{margin:0;font-size:12.5px;color:var(--sub)}
+.us30AlertBadge{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.us30PillPopup{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#e6f6f2;color:#066d61;border:1px solid #bce4db}
+.us30PillMute{font-size:12px;padding:4px 10px;border-radius:999px;background:#f2f4f7;color:#52606d;border:1px solid #dce2e8}
+.us30SummaryGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.us30SummaryGrid>div{background:#f8fafb;border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.us30SummaryGrid span{font-size:12px;color:var(--sub)}
+.us30SummaryGrid b{font-size:16px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.us30Grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.us30Card{padding:16px 18px;display:flex;flex-direction:column;gap:11px}
+.us30CardHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.us30CardTitle{display:flex;align-items:center;gap:8px}
+.us30Badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:6px;font-weight:700;font-size:12px;color:#fff}
+.us30Badge[data-id="U1"]{background:#2563eb}
+.us30Badge[data-id="U2"]{background:#7c3aed}
+.us30Badge[data-id="U3"]{background:#059669}
+.us30State{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#f1f4f7;color:#485a6a}
+.us30State[data-tone="open-long"]{background:#e6f6f2;color:#066d61}
+.us30State[data-tone="open-short"]{background:#fdeeed;color:#b83831}
+.us30State[data-tone="ready"]{background:#eef4ff;color:#1d4ed8}
+.us30PosBox{background:#f7fafc;border:1px solid #d5e2ee;border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:7px}
+.us30PosBox[data-side="1"]{border-left:3px solid #068577}
+.us30PosBox[data-side="-1"]{border-left:3px solid #D8554E}
+.us30PosTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.us30PosPnl{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.us30PosPnl[data-sign="up"]{color:#068577}
+.us30PosPnl[data-sign="down"]{color:#D8554E}
+.us30PosGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:12px;color:var(--sub)}
+.us30PosGrid b{color:var(--ink);font-variant-numeric:tabular-nums}
+.us30Gauge{display:flex;flex-direction:column;gap:5px;padding:9px 11px;border-radius:9px;background:#f8fafb;border:1px solid var(--border);font-size:12px;color:var(--sub)}
+.us30Gauge b{color:var(--ink);font-variant-numeric:tabular-nums}
+.us30BarTrack{position:relative;height:8px;border-radius:999px;background:#e5ebf0;overflow:hidden}
+.us30BarMid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:#9aa6b2}
+.us30BarFill{position:absolute;top:0;bottom:0;border-radius:999px;background:#7c3aed}
+.us30Metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding-top:4px;border-top:1px solid var(--border);font-size:12.5px}
+.us30Metrics>div{display:flex;justify-content:space-between;gap:6px;color:var(--sub)}
+.us30Metrics b{color:var(--ink);font-variant-numeric:tabular-nums}
+.us30PosNum{color:#068577 !important}
+.us30NegNum{color:#D8554E !important}
+.us30Hist{border-top:1px solid var(--border);padding-top:8px;font-size:12px}
+.us30Hist summary{cursor:pointer;color:var(--sub);font-weight:550;user-select:none}
+.us30HistList{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
+.us30HistList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;background:#f8fafb;border:1px solid #e7edf2;font-variant-numeric:tabular-nums}
+.us30RulesCard{padding:16px 20px}
+.us30RulesCard h3{margin:0 0 10px;font-size:14.5px}
+.us30RulesGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.us30RulesGrid b{display:block;margin-bottom:5px;font-size:13px;color:var(--ink)}
+.us30RulesGrid p{margin:0;font-size:12.5px;line-height:1.65;color:var(--sub)}
+@media(max-width:980px){
+ .us30Grid,.us30RulesGrid{grid-template-columns:1fr}
+ .us30SummaryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 .publicInfo{margin:16px 0 12px;font-size:13px;line-height:1.7;color:var(--sub)}

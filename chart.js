@@ -173,6 +173,8 @@
       this.offset = 0;
       this.wheelPixels = 0;
       this.fitAll = false;
+      this.decimals = 2;
+      this.us30Overlay = null;
       this.channelFits = { short:false, 1800:true, 3600:true };
       this.hover = this.drag = null;
       Object.assign(canvas.style, {
@@ -195,8 +197,12 @@
       this.channelFits[this.higher ? this.periodSeconds : 'short'] = !!value;
     }
 
+    fmtPrice(v) {
+      return Number.isFinite(v) ? v.toFixed(this.decimals) : '—';
+    }
+
     setData(bars, alerts, count, options = {}) {
-      const period = [60, 300, 1800, 3600].includes(options.periodSeconds) ? options.periodSeconds : 300;
+      const period = [60, 300, 900, 1800, 3600].includes(options.periodSeconds) ? options.periodSeconds : 300;
       const asOf = Number.isFinite(options.asOf) ? options.asOf : Infinity;
       const changedPeriod = this.periodSeconds !== period;
       let anchor = null;
@@ -206,6 +212,9 @@
       }
       this.periodSeconds = period;
       this.higher = period >= 1800;
+      this.compressed = this.higher || options.compressed === true;
+      this.decimals = Number.isInteger(options.decimals) ? options.decimals : 2;
+      this.us30Overlay = options.us30Overlay || null;
       this.reference = options.reference === true;
       this.preview = !this.higher && options.preview === true;
       // 大周期只接受已收盘的历史柱与当下明确标为形成中的快照，不提前展示最终四价。
@@ -583,14 +592,14 @@
         return;
       }
 
-      const right = width - (width < 480 ? 63 : 72);
+      const right = width - (width < 480 ? (this.decimals === 1 ? 68 : 63) : (this.decimals === 1 ? 80 : 72));
       const bottom = height - 28;
       const left = 8;
-      const minuteView = this.periodSeconds === 60;
+      const minuteView = this.periodSeconds === 60 && !this.compressed;
       const endSlot = this.totalSlots() - this.offset;
       const length = Math.min(this.span, endSlot);
       // M1 横轴按实际经过的分钟数留白，十字线不会从空缺中借用旁边的价格。
-      const startTime = this.higher ? this.bars[endSlot-length].t : this.bars[0].t + (endSlot - length) * this.periodSeconds;
+      const startTime = this.compressed ? this.bars[endSlot-length].t : this.bars[0].t + (endSlot - length) * this.periodSeconds;
       const first = minuteView ? indexAtOrAfter(this.bars, startTime) : endSlot - length;
       const end = minuteView ? indexAtOrAfter(this.bars, startTime + length * 60) : endSlot;
       const bars = this.bars.slice(first, end);
@@ -627,6 +636,26 @@
       for (const marker of pullbacks) {
         min = Math.min(min, marker.close);
         max = Math.max(max, marker.close);
+      }
+      if (this.us30Overlay?.emaLines) {
+        for (const em of this.us30Overlay.emaLines) {
+          for (let i = 0; i < bars.length; i++) {
+            const v = em.byT?.get(bars[i].t);
+            if (Number.isFinite(v)) {
+              // 仅在均线距当前价格区间不过远时纳入缩放，防止 K 线被压扁。
+              if (v >= min - (max - min) * 0.6 && v <= max + (max - min) * 0.6) {
+                min = Math.min(min, v); max = Math.max(max, v);
+              }
+            }
+          }
+        }
+      }
+      if (this.us30Overlay?.box && Number.isFinite(this.us30Overlay.box.high) && Number.isFinite(this.us30Overlay.box.low)) {
+        const bx = this.us30Overlay.box;
+        if (bars.length && bars.at(-1).t >= bx.start && bars[0].t <= bx.end + 6 * 3600) {
+          min = Math.min(min, bx.low);
+          max = Math.max(max, bx.high);
+        }
       }
       if (!bars.length) min = max = this.bars[first].c;
       // 默认让可见蜡烛和信号框占据主要高度，远处的通道仍按真实价格绘制。
@@ -668,6 +697,7 @@
       ctx.rect(left, top, right - left, bottom - top);
       ctx.clip();
       if (this.showBands) this.drawChannel(bars);
+      if (this.us30Overlay) this.drawUs30Overlay(bars);
       this.drawZones();
       const body = clamp(step * 0.68, 1, 20);
       ctx.lineWidth = Math.min(1.3, body);
@@ -702,12 +732,12 @@
         badge(ctx, right + 1, py - 10, width - right - 3, 20, color(latest), 8);
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
-        ctx.fillText(price(latest.c), (width + right) / 2, py);
+        ctx.fillText(this.fmtPrice(latest.c), (width + right) / 2, py);
       }
       const occupied = [];
       const positions = this.positionLevels(bars);
-      const levels = this.guideLines;
-      const guides = !this.account && !positions.length && !this.offset && levels.length;
+      const levels = this.us30Overlay?.lines?.length ? this.us30Overlay.lines : this.guideLines;
+      const guides = !this.account && !positions.length && (!this.offset || !!this.us30Overlay?.lines?.length) && levels.length;
       if (positions.length) this.drawPositionLines(occupied,positions);
       // 原生信号密集时先定位参考价签，随后让信号标签就近避开，圆点仍留在原价。
       if (guides && this.nativeZones) this.drawGuideLines(occupied,levels);
@@ -743,7 +773,7 @@
         const py = y(p);
         segment(ctx, 0, py, right, py);
         if (this.offset || Math.abs(py - y(bars[bars.length - 1].c)) > 18) {
-          ctx.fillText(price(p), width - 9, py);
+          ctx.fillText(this.fmtPrice(p), width - 9, py);
         }
       }
       ctx.textAlign = 'center';
@@ -761,7 +791,7 @@
         ctx.fillText(time.endsWith('00:00') ? time.slice(0, 5) : time.slice(6), px, bottom + 15);
         last = px;
       };
-      if (this.higher) {
+      if (this.compressed) {
         this.drawHigherAxis(bars, every);
       } else if (this.periodSeconds === 60) {
         const firstTick = (every - (startTime / 60) % every) % every;
@@ -1064,6 +1094,60 @@
       ctx.restore();
     }
 
+    drawUs30Overlay(bars) {
+      const ov = this.us30Overlay;
+      if (!ov || !bars.length) return;
+      const { ctx } = this;
+      const { left, right, top, bottom, x, y, step } = this.layout;
+      ctx.save();
+      // 1. U1 美盘 09:30–09:50 ET 开盘箱体阴影与延伸突破轨
+      if (ov.box && Number.isFinite(ov.box.high) && Number.isFinite(ov.box.low)) {
+        const bx = ov.box;
+        const iStart = bars.findIndex(b => b.t + this.periodSeconds > bx.start);
+        const iEnd = bars.findLastIndex(b => b.t < bx.end);
+        if (iStart >= 0 && bars[iStart].t < bx.end + 8 * 3600) {
+          const x1 = Math.max(left, x(iStart) - step * 0.45);
+          const x2 = iEnd >= iStart ? Math.min(right, x(iEnd) + step * 0.45) : Math.min(right, x1 + step * 3);
+          const yTop = y(bx.high), yBot = y(bx.low);
+          if (iEnd >= iStart) {
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.10)';
+            ctx.fillRect(x1, yTop, Math.max(4, x2 - x1), Math.max(2, yBot - yTop));
+            ctx.strokeStyle = 'rgba(37, 99, 235, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x1, yTop, Math.max(4, x2 - x1), Math.max(2, yBot - yTop));
+          }
+          // 延伸突破参考虚线
+          ctx.strokeStyle = 'rgba(37, 99, 235, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          segment(ctx, x1, yTop, right, yTop);
+          segment(ctx, x1, yBot, right, yBot);
+          ctx.setLineDash([]);
+        }
+      }
+      // 2. EMA50 / EMA200 均线曲线
+      if (Array.isArray(ov.emaLines)) {
+        for (const em of ov.emaLines) {
+          if (!em?.byT) continue;
+          ctx.strokeStyle = em.color || '#D97706';
+          ctx.lineWidth = em.width || 1.4;
+          ctx.setLineDash(em.dashed ? [5, 3] : []);
+          let started = false;
+          ctx.beginPath();
+          for (let i = 0; i < bars.length; i++) {
+            const val = em.byT.get(bars[i].t);
+            if (!Number.isFinite(val)) { started = false; continue; }
+            const px = x(i), py = y(val);
+            if (!started) { ctx.moveTo(px, py); started = true; }
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
     drawGuideLines(occupied,levels = this.guideLines) {
       const { ctx } = this;
       const { left, right, top, bottom, y, slotX, length, step } = this.layout;
@@ -1078,7 +1162,8 @@
       for (const { name, value, color } of levels) {
         const rawY = y(value);
         const visible = rawY >= top && rawY <= bottom;
-        const title = (visible ? '' : rawY < top ? '↑ ' : '↓ ') + name + ' ' + value.toFixed(3);
+        const valText = this.decimals === 1 ? value.toFixed(1) : value.toFixed(3);
+        const title = (visible ? '' : rawY < top ? '↑ ' : '↓ ') + name + ' ' + valText;
         const width = Math.ceil(ctx.measureText(title).width) + 12;
         const x = Math.max(left + 2, Math.min(right - width - 5, lastBodyLeft - width));
         const desired = clamp(rawY, top + 10, bottom - 10);
@@ -1195,9 +1280,9 @@
       });
       const slot = labelled?.confirmSlot ?? clamp(Math.floor((hover.x - left) / step), 0, length - 1);
       const time = startTime + slot * this.periodSeconds;
-      const index = this.periodSeconds === 60 ? indexAtOrAfter(bars, time) : slot;
+      const index = (this.periodSeconds === 60 && !this.compressed) ? indexAtOrAfter(bars, time) : slot;
       const b = bars[index];
-      if (!b || (this.periodSeconds === 60 && b.t !== time)) return;
+      if (!b || (this.periodSeconds === 60 && !this.compressed && b.t !== time)) return;
       const px = labelled?.pointSlot != null ? this.layout.slotX(labelled.pointSlot) : x(index);
       const value = max - (hover.y - top - 14) / (bottom - top - 28) * (max - min);
       ctx.strokeStyle = '#74838F';
@@ -1212,15 +1297,29 @@
       badge(ctx, tx - 44, bottom + 2, 88, 23, ink);
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
-      ctx.fillText(price(value), (right + width) / 2, py);
+      ctx.fillText(this.fmtPrice(value), (right + width) / 2, py);
       ctx.fillText(clock(labelled?.period ? labelled.time : b.t), tx, bottom + 14);
       if (bottom - top < 115 || right < 138) return;
       const zone = labelled || markers.findLast(z => z.confirmSlot === slot) || zones.findLast(z => b.t >= z.start && b.t < z.end &&
         hover.y >= y(z.high) && hover.y <= y(z.low));
-      const tipWidth = this.higher ? Math.min(216, right - 12) : zone ? Math.min(zone.period ? 221 : 164, right - 12) : 128;
+      const tipWidth = this.higher ? Math.min(216, right - 12) : zone ? Math.min(zone.period ? 221 : 164, right - 12) : (this.decimals === 1 ? 156 : 128);
       const bx = px < right / 2 ? right - tipWidth - 7 : 7;
       let rows;
-      if (this.higher) {
+      if (this.us30Overlay) {
+        rows = [
+          ['北京时间', clock(b.t)],
+          ['开盘', this.fmtPrice(b.o)],
+          ['最高', this.fmtPrice(b.h)],
+          ['最低', this.fmtPrice(b.l)],
+          [b.forming ? '最新价' : '收盘', this.fmtPrice(b.c)]
+        ];
+        if (Array.isArray(this.us30Overlay.emaLines)) {
+          for (const em of this.us30Overlay.emaLines) {
+            const v = em.byT?.get(b.t);
+            if (Number.isFinite(v)) rows.push([em.label, this.fmtPrice(v)]);
+          }
+        }
+      } else if (this.higher) {
         const channel = this.showBands && hasChannel(b);
         const compact = (zone || channel) && bottom - top < 220;
         const range = (a,c) => a.toFixed(3)+' / '+c.toFixed(3);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=e2e1707cde">
+<link rel="stylesheet" href="style.css?v=1fc8181b87">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -13,6 +13,7 @@
   <div class="brand"><div class="logo"><i></i><i></i><i></i></div>黄金哨兵</div>
   <nav aria-label="主要功能">
     <button id="live" class="active">实时看板</button>
+    <button id="us30">US30 指数</button>
     <button id="archive">行情核对</button>
     <button id="replay">历史回放</button>
     <button id="log">预警记录</button>
@@ -199,6 +200,95 @@
   <div id="holdingCheckList"></div>
  </details>
 </section>
+<section id="us30Page" hidden aria-label="US30 道琼斯指数板块">
+ <section class="card chartCard us30ChartCard" id="us30ChartCard" aria-label="US30 道琼斯指数实时 K 线">
+  <div class="chartHead us30Head">
+   <div class="asset">
+    <span class="us30Emblem" aria-hidden="true">30</span>
+    <h1>道琼斯指数</h1>
+    <span id="us30Symbol">US30</span>
+    <span id="us30Status" class="pill">连接中</span>
+    <span id="us30SessionPill" class="us30SessionPill">等待行情</span>
+   </div>
+   <div class="quote"><strong id="us30Price">—</strong><span id="us30Delta">等待实时报价</span></div>
+   <div class="metadata"><span id="us30QuoteMeta">Exness · 1手 = $1/点</span><span id="us30Stamp"></span></div>
+  </div>
+  <div class="tools us30Tools">
+   <div class="period">
+    <div class="chartPeriods" id="us30Periods" role="group" aria-label="US30 K 线周期">
+     <button type="button" data-us30-period="60" aria-pressed="false">1 分钟</button>
+     <button type="button" data-us30-period="300" aria-pressed="true">5 分钟</button>
+     <button type="button" data-us30-period="900" aria-pressed="false">15 分钟</button>
+     <button type="button" data-us30-period="1800" aria-pressed="false">30 分钟</button>
+     <button type="button" data-us30-period="3600" aria-pressed="false">1 小时</button>
+    </div>
+    <button type="button" class="toggle" id="us30ShowGuides" aria-pressed="true">策略关键位</button>
+    <button type="button" class="toggle" id="us30ShowEma" aria-pressed="true">EMA50 / 200</button>
+   </div>
+   <div class="chartViewTools">
+    <div class="range" id="us30Range" role="group" aria-label="US30 图表范围">
+     <button type="button" data-us30-len="48">近 48 根</button>
+     <button type="button" data-us30-len="96" class="active">近 96 根</button>
+     <button type="button" data-us30-len="180">近 180 根</button>
+     <button type="button" data-us30-len="320">全部</button>
+    </div>
+    <div class="chartActions" role="group" aria-label="US30 图表缩放">
+     <button type="button" id="us30ZoomOut" aria-label="缩小 K 线" title="缩小 K 线" data-i="minus"></button>
+     <button type="button" id="us30ZoomIn" aria-label="放大 K 线" title="放大 K 线" data-i="plus"></button>
+     <button type="button" id="us30Reset" aria-label="复位图表" title="复位图表" data-i="reset"></button>
+     <button type="button" id="us30RefreshBtn" class="outline">刷新</button>
+    </div>
+   </div>
+  </div>
+  <div class="canvas"><canvas id="us30Chart" aria-label="US30 道琼斯指数蜡烛图"></canvas><div id="us30ChartEmpty" class="chartEmpty"><span id="us30Blank" role="status">正在加载 US30 实时行情…</span></div></div>
+  <div class="levels us30Levels" id="us30Levels">
+   <div>开盘箱体 <b id="us30BoxStat">—</b></div>
+   <div>3h 道指/标普偏离 <b id="us30RelStat">—</b></div>
+   <div>H1 均线 <b id="us30EmaStat">—</b></div>
+   <div>H1 ATR14 <b id="us30AtrStat">—</b></div>
+   <div>标普 US500 <b id="us30SpxStat">—</b></div>
+  </div>
+ </section>
+
+ <section class="card us30Overview" id="us30Overview" aria-label="US30 策略组合总览">
+  <div class="us30OverviewHead">
+   <div>
+    <h2>US30 零隔夜三策略云端模拟</h2>
+    <p id="us30OverviewMeta">U1 美盘突破 · U2 道指标普回归 · U3 欧盘低吸 · 全零隔夜 · 按 Exness 实时买卖价成交</p>
+   </div>
+   <div class="us30AlertBadge">
+    <span class="us30PillPopup">🔔 浏览器弹窗已开启</span>
+    <span class="us30PillMute">钉钉暂不推送</span>
+   </div>
+  </div>
+  <div class="us30SummaryGrid" id="us30Totals">
+   <div><span>当前持仓</span><b id="us30TotalOpen">0 单</b></div>
+   <div><span>累计已平 / 胜率</span><b id="us30TotalWr">0 笔 · —</b></div>
+   <div><span>累计净点数（1手美元）</span><b id="us30TotalNet">0.0 点</b></div>
+   <div><span>今日已平（北京）</span><b id="us30TodayNet">0 笔 · 0.0 点</b></div>
+  </div>
+ </section>
+
+ <section class="us30Grid" id="us30Cards" aria-label="US30 分策略开平仓实时监控"></section>
+
+ <section class="card us30RulesCard" aria-label="US30 策略回测与规则说明">
+  <h3>策略开平仓机制与 5 年 Exness 实证基准</h3>
+  <div class="us30RulesGrid">
+   <div>
+    <b>U1 · 美盘开盘突破（ORB-20m · 5 分钟）</b>
+    <p>美东 09:30–09:50（北京冬令 22:30–22:50 / 夏令 21:30–21:50）4 根 M5 形成箱体（宽 35–1000 点）；09:50–12:00 首个收盘突破做多/做空，初始止损与移动跟踪止损均为 1.0×箱宽（下限 45 点），美东 15:50 强制平仓零隔夜。近 29 月 Exness 实盘点差 +9,299 点（PF 1.25），5 年穿熊 +9,880 点。</p>
+   </div>
+   <div>
+    <b>U2 · 道指标普偏离回归（X-Snap · 1 小时）</b>
+    <p>复用同源 US500，美盘 09:00–14:59 ET 每小时收盘计算过去 3 小时相对收益差（US30 − US500）；偏离达 ±40bp 时反向做单腿 US30，对称 1.5×H1 ATR 止损/止盈，最多持仓 4 小时且美东 15:50 强平。与 U1 相关性仅 +0.06，近 29 月胜率 56.4%、+8,421 点（PF 1.44）。</p>
+   </div>
+   <div>
+    <b>U3 · 欧盘回调低吸（Lon-Dip · 1 小时）</b>
+    <p>美东 03:00（北京冬令 16:00 / 夏令 15:00）当大趋势多头回踩（H1 收盘 ≤ EMA50 且 &gt; EMA200）时做多 US30；硬止损 2.0×H1 ATR（下限 50 点），美东 09:25（美股开盘前 5 分钟）定时平仓。5 年 PF 1.70（2022 熊市 PF 1.80），近 29 月胜率 70.2%、最大回撤仅 264 点。</p>
+   </div>
+  </div>
+ </section>
+</section>
 <div id="board" class="dashboard">
 <section class="card chartCard" id="chartCard" aria-label="黄金 K 线图表">
  <div class="chartHead">
@@ -363,14 +453,6 @@
    <button type="button" id="noticeMore" class="link" hidden>查看更多记录</button>
   </details>
   <p role="status" id="noticeStatus" hidden></p>
-  <aside id="entryBanner" aria-label="云端模拟开平仓提醒" hidden>
-   <div id="entryNotice" role="alert" aria-atomic="true"></div>
-   <div class="entryActions">
-    <button type="button" id="entryLocate">查看持仓</button>
-    <button type="button" id="noticeOpen">查看提醒记录</button>
-    <button type="button" id="entryDismiss">知道了</button>
-   </div>
-  </aside>
   <details id="challenge" hidden>
    <summary><strong>策略同期对照</strong><span id="challengeSummary"></span></summary>
    <div id="challengeTabs" role="group" aria-label="选择对照策略"></div>
@@ -714,9 +796,17 @@
 </section>
 <footer><span id="foot"></span><button id="rules" class="link">预警如何计算？</button></footer>
 </main>
+<aside id="entryBanner" aria-label="云端模拟开平仓提醒" hidden>
+ <div id="entryNotice" role="alert" aria-atomic="true"></div>
+ <div class="entryActions">
+  <button type="button" id="entryLocate">查看持仓</button>
+  <button type="button" id="noticeOpen">查看提醒记录</button>
+  <button type="button" id="entryDismiss">知道了</button>
+ </div>
+</aside>
 <dialog id="modal"><div class="row modalTitle"><h2 id="dialogTitle"></h2><button class="icon" id="dismiss" data-i="close" aria-label="关闭"></button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="chart.js?v=a17a754373"></script>
+<script src="chart.js?v=70a8518380"></script>
 <script src="minute-chart-data.js?v=32ee76ec52"></script>
 <script src="mt4-preview.js"></script>
 <script src="mt4-reconcile.js"></script>
@@ -725,5 +815,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=85eef1c5a8"></script>
+<script src="app.js?v=083f243bb8"></script>
 </body></html>
