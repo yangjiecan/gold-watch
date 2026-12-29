@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=1fc8181b87">
+<link rel="stylesheet" href="style.css?v=edb7a36b2e">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -250,11 +250,65 @@
   </div>
  </section>
 
+ <section class="card us30SimCard" id="us30SimCard" aria-label="US30 阶梯突破实时模拟器">
+  <div class="us30SimHead">
+   <div>
+    <h2>阶梯突破模拟器 <span class="us30SimTag">24 小时随时试跑 · 复刻 MT5 面板</span></h2>
+    <p id="us30SimSub">纯前端实时沙盒（使用 Exness 实时 US30 买卖价，不污染云端正式账本）。支持自由调参与「强制开始」。</p>
+   </div>
+   <div class="us30SimPresets" role="group" aria-label="参数预设模板">
+    <button type="button" id="us30PresetOpt" class="outline">✅ 改造正金字塔 OCO</button>
+    <button type="button" id="us30PresetRaw" class="outline">🧪 截图原版 首0.8/层1.2</button>
+   </div>
+  </div>
+  <div class="us30SimParams" id="us30SimParams">
+   <label>首距(点)<input id="simFirst" type="number" step="0.1" min="0.2" max="200" value="25"></label>
+   <label>层距(点)<input id="simStep" type="number" step="0.1" min="0.2" max="200" value="30"></label>
+   <label>起步手数<input id="simLot" type="number" step="0.01" min="0.01" max="2" value="0.15"></label>
+   <label>每层增减<input id="simInc" type="number" step="0.01" min="-0.2" max="0.2" value="-0.01"></label>
+   <label>最大层数<input id="simMax" type="number" step="1" min="1" max="20" value="6"></label>
+   <label>总止损($)<input id="simSl" type="number" step="5" min="10" max="2000" value="100"></label>
+   <label>锁利启动($)<input id="simTrailStart" type="number" step="1" min="0" max="1000" value="30"></label>
+   <label>回撤锁利(%)<input id="simTrailPct" type="number" step="5" min="5" max="90" value="30"></label>
+   <label>限时(分·0不限)<input id="simMins" type="number" step="1" min="0" max="120" value="10"></label>
+   <label class="us30SimCheck"><input id="simOco" type="checkbox" checked>单边撤反向(OCO)</label>
+  </div>
+  <div class="us30SimBar">
+   <div class="us30SimBtns">
+    <button type="button" id="simStartBtn" class="us30BtnStart">强制开始</button>
+    <button type="button" id="simCloseBtn" class="us30BtnClose" disabled>全部平仓</button>
+    <button type="button" id="simCancelBtn" class="outline" disabled>取消挂单</button>
+    <button type="button" id="simResetHist" class="link">清空试跑记录</button>
+   </div>
+   <div class="us30SimStats" id="us30SimStats">
+    <span>状态 <b id="simStateText">待机</b></span>
+    <span>成交 <b id="simFills">买0 / 卖0</b></span>
+    <span>总手数 <b id="simLots">0.00</b></span>
+    <span>最高利润 <b id="simPeak">$0.00</b></span>
+    <span>锁利保护 <b id="simLock">—</b></span>
+    <span>当前浮盈 <b id="simFloat">$0.00</b></span>
+    <span>倒计时 <b id="simClock">—</b></span>
+   </div>
+  </div>
+  <div class="us30SimTables">
+   <div id="simOrdersWrap" class="us30SimOrders" hidden>
+    <table aria-label="阶梯模拟器当前持仓明细">
+     <thead><tr><th>层</th><th>方向</th><th>手数</th><th>成交价</th><th>实时价</th><th>浮盈($)</th></tr></thead>
+     <tbody id="simOrdersBody"></tbody>
+    </table>
+   </div>
+   <details id="simHistBox" class="us30Hist">
+    <summary id="simHistSummary">本机试跑战绩（0 场 · $0.00）</summary>
+    <ul id="simHistList" class="us30HistList"></ul>
+   </details>
+  </div>
+ </section>
+
  <section class="card us30Overview" id="us30Overview" aria-label="US30 策略组合总览">
   <div class="us30OverviewHead">
    <div>
-    <h2>US30 零隔夜三策略云端模拟</h2>
-    <p id="us30OverviewMeta">U1 美盘突破 · U2 道指标普回归 · U3 欧盘低吸 · 全零隔夜 · 按 Exness 实时买卖价成交</p>
+    <h2>US30 零隔夜四策略云端模拟</h2>
+    <p id="us30OverviewMeta">U1 美盘突破 · U2 道指标普回归 · U3 欧盘低吸 · U4 开盘/数据阶梯突破（附原版静默对照）· 全零隔夜</p>
    </div>
    <div class="us30AlertBadge">
     <span class="us30PillPopup">🔔 浏览器弹窗已开启</span>
@@ -264,10 +318,12 @@
   <div class="us30SummaryGrid" id="us30Totals">
    <div><span>当前持仓</span><b id="us30TotalOpen">0 单</b></div>
    <div><span>累计已平 / 胜率</span><b id="us30TotalWr">0 笔 · —</b></div>
-   <div><span>累计净点数（1手美元）</span><b id="us30TotalNet">0.0 点</b></div>
+   <div><span>U1–U3 累计净点（1手美元）</span><b id="us30TotalNet">0.0 点</b></div>
    <div><span>今日已平（北京）</span><b id="us30TodayNet">0 笔 · 0.0 点</b></div>
   </div>
  </section>
+
+ <section class="card us30LadderCloud" id="us30LadderCloud" aria-label="U4 云端定时阶梯突破与原版对照"></section>
 
  <section class="us30Grid" id="us30Cards" aria-label="US30 分策略开平仓实时监控"></section>
 
@@ -285,6 +341,10 @@
    <div>
     <b>U3 · 欧盘回调低吸（Lon-Dip · 1 小时）</b>
     <p>美东 03:00（北京冬令 16:00 / 夏令 15:00）当大趋势多头回踩（H1 收盘 ≤ EMA50 且 &gt; EMA200）时做多 US30；硬止损 2.0×H1 ATR（下限 50 点），美东 09:25（美股开盘前 5 分钟）定时平仓。5 年 PF 1.70（2022 熊市 PF 1.80），近 29 月胜率 70.2%、最大回撤仅 264 点。</p>
+   </div>
+   <div>
+    <b>U4 · 开盘/数据阶梯突破（正金字塔 OCO · 1 秒逐笔）</b>
+    <p>仅在美东 08:30 数据窗口（15m）与 09:30 美股开盘（10m）自动铺单：首25/层30、手数 0.15→0.10 正金字塔递减（最多 6 层）、单边触发即撤反向（OCO）、盈利达 $30 启动 30% 回撤锁利、全局 $100 硬止损、到点强平。2 年 497 日 Exness 实盘逐笔 +$2,200（PF 1.51，回撤 $405）；后台同步静默记录「首0.8/层1.2 截图原版」供实时对比。</p>
    </div>
   </div>
  </section>
@@ -815,5 +875,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=a317549fe1"></script>
+<script src="app.js?v=22192f34f6"></script>
 </body></html>

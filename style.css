@@ -53,8 +53,9 @@ header .ordersLink:hover{text-decoration:underline;text-underline-offset:4px}
  header .actions{gap:6px}
 }
 @media(max-width:620px){
- header .bar nav{justify-content:space-between;gap:4px}
- header nav button,header .ordersLink{font-size:clamp(12px,3.45vw,14px)}
+ header .bar nav{justify-content:flex-start;gap:14px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+ header .bar nav::-webkit-scrollbar{display:none}
+ header nav button,header .ordersLink{font-size:clamp(12px,3.45vw,14px);flex-shrink:0}
 }
 #compareOpen{color:var(--ink);margin:2px 0}
 .refFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -505,6 +506,7 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #entryBanner:has(article[data-dv="U1"]){--notice-accent:#60a5fa}
 #entryBanner:has(article[data-dv="U2"]){--notice-accent:#a78bfa}
 #entryBanner:has(article[data-dv="U3"]){--notice-accent:#34d399}
+#entryBanner:has(article[data-dv="U4"]){--notice-accent:#f59e0b}
 #chartCard.chartExpanded #entryBanner{
  top:auto;right:auto;left:max(10px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
  max-height:60vh;max-height:60dvh;max-width:calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))
@@ -1329,6 +1331,42 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .us30Badge[data-id="U1"]{background:#2563eb}
 .us30Badge[data-id="U2"]{background:#7c3aed}
 .us30Badge[data-id="U3"]{background:#059669}
+.us30Badge[data-id="U4"]{background:#d97706}
+.us30Badge[data-id="U4-RAW"]{background:#64748b}
+.us30SimCard{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.us30SimHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.us30SimHead h2{margin:0 0 4px;font-size:15.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.us30SimTag{font-size:11.5px;font-weight:550;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #fde68a}
+.us30SimHead p{margin:0;font-size:12px;color:var(--sub)}
+.us30SimPresets{display:flex;gap:8px;flex-wrap:wrap}
+.us30SimPresets button{font-size:12px;padding:6px 10px}
+.us30SimParams{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 10px;background:#f8fafb;border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.us30SimParams label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--sub)}
+.us30SimParams input[type="number"]{width:100%;min-width:0;border:1px solid #cfd9e2;border-radius:6px;padding:5px 7px;font-size:12.5px;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
+.us30SimParams input:disabled{background:#edf1f5;color:#7b8794}
+.us30SimCheck{flex-direction:row !important;align-items:center;gap:6px !important;align-self:end;padding-bottom:6px;font-weight:600;color:var(--ink) !important;cursor:pointer}
+.us30SimBar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.us30SimBtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.us30BtnStart{background:#d97706;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:650;cursor:pointer}
+.us30BtnStart:hover:not(:disabled){background:#b45309}
+.us30BtnStart:disabled,.us30BtnClose:disabled{opacity:.45;cursor:not-allowed}
+.us30BtnClose{background:#D8554E;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:650;cursor:pointer}
+.us30BtnClose:hover:not(:disabled){background:#b83831}
+.us30SimStats{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums}
+.us30SimStats b{color:var(--ink)}
+.us30SimOrders{overflow-x:auto;border:1px solid var(--border);border-radius:9px}
+.us30SimOrders table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.us30SimOrders th,.us30SimOrders td{padding:6px 10px;text-align:right;border-bottom:1px solid #eef2f6}
+.us30SimOrders th:first-child,.us30SimOrders td:first-child,.us30SimOrders th:nth-child(2),.us30SimOrders td:nth-child(2){text-align:left}
+.us30SimOrders th{background:#f8fafb;color:var(--sub);font-weight:600}
+.us30LadderCloud{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.us30LadderGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.us30LadderPane{background:#f8fafb;border:1px solid var(--border);border-radius:11px;padding:13px 15px;display:flex;flex-direction:column;gap:9px}
+.us30RulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:980px){
+ .us30SimParams{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .us30LadderGrid{grid-template-columns:1fr}
+}
 .us30State{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#f1f4f7;color:#485a6a}
 .us30State[data-tone="open-long"]{background:#e6f6f2;color:#066d61}
 .us30State[data-tone="open-short"]{background:#fdeeed;color:#b83831}
