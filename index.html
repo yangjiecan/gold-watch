@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=7edc23a3fe">
+<link rel="stylesheet" href="style.css?v=e2e1707cde">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -44,6 +44,12 @@
   <span id="rlMain" class="rlMain"></span>
   <span id="rlNext" class="rlNext"></span>
   <span id="rlMeta" class="rlMeta">观察模式 · 不拦截模拟</span>
+ </div>
+ <div id="mfBar" class="mfBar" hidden role="status" aria-live="polite">
+  <span id="mfBadge" class="mfBadge">🧭 多因子预热中</span>
+  <span id="mfFactors" class="mfFactors"></span>
+  <span id="mfScore" class="mfScore"></span>
+  <span id="mfMeta" class="mfMeta">Exness 原生 H1 · 观察+A/B验证</span>
  </div>
  <div id="autoPosition"></div>
  <section id="dFollow" aria-label="管理员跟单账户">
@@ -95,7 +101,7 @@
     <button type="button" data-range="last30" aria-pressed="false">最近 30 笔</button>
    </div>
    <label>范围<select id="scGroup">
-    <option value="focus">重点策略</option><option value="intraday">日内零隔夜（Z1 / S6 / N2 / A1 / NY对照）</option><option value="d">1 分钟 D</option>
+    <option value="focus">重点策略</option><option value="intraday">日内零隔夜（Z1 / S6 / N2 / A1 / 多因子 / R1）</option><option value="d">1 分钟 D</option>
     <option value="60">全部 1 分钟</option><option value="300">全部 5 分钟</option>
     <option value="all">全部策略</option>
    </select></label>
@@ -127,6 +133,8 @@
    <p><b>N2 · 美盘 ORB（5 分钟）</b>以美盘数据期 UTC 12:00–14:00（北京 20:00–22:00）高低点为箱体，UTC 14:00–17:00（北京 22:00–01:00）首次突破且 H1+H4 双周期同向共振、点差/风险 ≤ 2.5% 入场；止损 0.8 箱体、止盈 2R，北京 04:00 强制平仓，零隔夜。</p>
    <p><b>A1 · 亚盘高胜率（5 分钟）</b>以亚盘早段 UTC 00:00–02:00（北京 08:00–10:00）高低点为箱体，UTC 02:00–08:00（北京 10:00–16:00）首次突破且不逆 H4 趋势、点差/风险 ≤ 2.5% 入场；硬止损 0.8 箱体、高胜率快止盈 0.6R，北京 22:00（UTC 14:00）美盘前强制平仓，零隔夜。</p>
    <p><b>Z1-NY / S6-NY · 美盘保本对照（静默 A/B）</b>与 Z1 / S6 并行实测，不重复弹窗或钉钉推送；伦敦盘入场单在北京 21:30（UTC 13:30）后收盘浮盈 ≥ 0.5R 时止损平推至开仓保本位，Z1-NY 同时在首次突破点差超标后当日不再延迟追单。</p>
+   <p><b>Z1-MF / S6-MF / N2-MF · 多因子共振对照（静默 A/B）</b>复用 Exness 实时美元篮子（EURUSD/USDJPY）、白银（XAGUSD）、黄金 H4 趋势与 H1 趋势效率（KER10）；Z1-MF 需共振分 ≥ +1 且 KER10 ≥ 0.25，S6-MF 需强共振 ≥ +2，N2-MF 剔除美元+白银逆风（Cross2 &lt; 0）。</p>
+   <p><b>R1 · 震荡 5m 回归（静默 A/B）</b>专攻低效率震荡市（黄金 H1 KER10 &lt; 0.30）且避开北京 02:00–06:00 低效死市，复用 5m D V3 动量回归与动态护盈规则，与趋势突破策略形成双状态互补。</p>
    <p><b>V9 · 趋势过滤</b>沿用 V7，30 分钟和 1 小时同时反向时跳过，缺少已收盘行情时等待。</p>
    <p><b>V10 · 点差过滤</b>同时通过 V3、V4 入场条件，点差上限为近期平均波幅的 10%。两版均独立开仓，按 V7 规则平仓。</p>
   </div>
@@ -717,5 +725,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=3a5c1e8ad5"></script>
+<script src="app.js?v=85eef1c5a8"></script>
 </body></html>

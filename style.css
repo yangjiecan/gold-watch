@@ -982,6 +982,8 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 #intradayLab .idBadge.n2{background:#1d5fa7}
 #intradayLab .idBadge.a1{background:#0f766e}
 #intradayLab .idBadge.ab{background:#3d5a80}
+#intradayLab .idBadge.mf{background:#6b46c1}
+#intradayLab .idBadge.r1{background:#b45309}
 #intradayLab .idTag{font-size:11px;color:var(--sub);margin-left:6px;padding:1px 6px;border-radius:4px;border:1px solid var(--border)}
 .riskLight{margin:8px 0 4px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:12px;line-height:1.5;background:rgba(14,122,99,.06)}
 .riskLight[data-level="yellow"]{background:rgba(196,130,14,.10);border-color:rgba(196,130,14,.38)}
@@ -992,6 +994,17 @@ dialog{border:0;color:var(--ink);width:min(435px,93vw);max-height:88vh;border-ra
 .rlMain{color:var(--ink);font-weight:500}
 .rlNext{color:var(--sub)}
 .rlMeta{margin-left:auto;color:var(--sub);font-size:11px;white-space:nowrap}
+.mfBar{margin:4px 0 6px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:12px;line-height:1.5;background:rgba(107,70,193,.06)}
+.mfBar[data-tone="bull"]{background:rgba(14,122,99,.08);border-color:rgba(14,122,99,.34)}
+.mfBar[data-tone="bear"]{background:rgba(205,48,48,.08);border-color:rgba(205,48,48,.34)}
+.mfBar[data-tone="chop"]{background:rgba(180,83,9,.09);border-color:rgba(180,83,9,.36)}
+.mfBadge{font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap;color:#fff;background:#6b46c1}
+.mfBar[data-tone="bull"] .mfBadge{background:#0e7a63}
+.mfBar[data-tone="bear"] .mfBadge{background:#c53030}
+.mfBar[data-tone="chop"] .mfBadge{background:#b45309}
+.mfFactors{color:var(--ink);font-weight:500}
+.mfScore{color:var(--sub);font-weight:600;font-variant-numeric:tabular-nums}
+.mfMeta{margin-left:auto;color:var(--sub);font-size:11px;white-space:nowrap}
 #intradayLab .idStats{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub)}
 #intradayLab .idStats b{color:var(--ink);margin-left:4px}
 #intradayLab .idPos{background:var(--id-surface);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6}
