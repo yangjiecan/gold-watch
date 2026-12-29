@@ -749,7 +749,7 @@ function referenceLayout(){
  document.querySelector('.records').hidden=isUs30||ref;
  $('prefs').hidden=ref;
  $('log').textContent='预警记录';
- $('source').textContent=ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':
+ $('source').textContent=isUs30?'Exness · WebSocket':ref?'Exness · 官方档案':mode==='replay'?'历史回放':mode==='mt4'?'MT4 本地行情':
     exnessChart(view)||window.GoldCloud?.exness?'Exness · WebSocket':'Biquote · ScoreCM';
 }
 
@@ -4934,11 +4934,13 @@ const autoCloud=(()=>{
           const gauge=line(card,'div','','us30Gauge');
           if(b.id==='U1'){
              const bx=u.box;
+             const row=document.createElement('div');
              if(bx?.available){
-                gauge.innerHTML='今日箱体：上沿 <b>'+fmtPt(bx.high)+'</b> · 下沿 <b>'+fmtPt(bx.low)+'</b> · 宽 <b>'+fmtPt(bx.width)+' 点</b>';
+                row.innerHTML='今日箱体：上沿 <b>'+fmtPt(bx.high)+'</b> · 下沿 <b>'+fmtPt(bx.low)+'</b> · 宽 <b>'+fmtPt(bx.width)+' 点</b>';
              }else{
-                gauge.textContent='开盘箱体：'+(bx?.reason||'等待美东 09:30–09:50（北京 '+(u.session?.dst?'21:30':'22:30')+'）');
+                row.textContent='开盘箱体：'+(bx?.reason||'等待美东 09:30–09:50（北京 '+(u.session?.dst?'21:30':'22:30')+'）');
              }
+             gauge.append(row);
           }else if(b.id==='U2'){
              const rel=u.context?.readyCross?u.context.rel3Bp:null;
              const row=document.createElement('div');
@@ -4956,11 +4958,13 @@ const autoCloud=(()=>{
              }
           }else{
              const ctx=u.context;
+             const row=document.createElement('div');
              if(ctx?.readyU3){
-                gauge.innerHTML='结构检测：现收 <b>'+fmtPt(ctx.close)+'</b> · E50 <b>'+fmtPt(ctx.ema50)+'</b> · E200 <b>'+fmtPt(ctx.ema200)+'</b> · <b>'+(ctx.u3TrendOk?'满足低吸条件':'未满足')+'</b>';
+                row.innerHTML='结构检测：现收 <b>'+fmtPt(ctx.close)+'</b> · E50 <b>'+fmtPt(ctx.ema50)+'</b> · E200 <b>'+fmtPt(ctx.ema200)+'</b> · <b>'+(ctx.u3TrendOk?'满足低吸条件':'未满足')+'</b>';
              }else{
-                gauge.textContent='H1 均线预热中：已加载 '+(ctx?.bars??0)+' / 200 根闭合柱';
+                row.textContent='H1 均线预热中：已加载 '+(ctx?.bars??0)+' / 200 根闭合柱';
              }
+             gauge.append(row);
           }
 
           // 战绩指标

@@ -876,6 +876,33 @@
       ctx.save();
       ctx.textAlign = 'left';
       ctx.font = '500 12px ' + FONT;
+      if (this.us30Overlay) {
+        let x = 9;
+        const pName = {60:'1 分钟',300:'5 分钟',900:'15 分钟',1800:'30 分钟',3600:'1 小时'}[this.periodSeconds] || '';
+        ctx.fillStyle = ink;
+        ctx.fillText('US30 · ' + pName, x, 13);
+        x += ctx.measureText('US30 · ' + pName).width + 14;
+        for (const em of this.us30Overlay.emaLines || []) {
+          ctx.strokeStyle = ctx.fillStyle = em.color;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash(em.dashed ? [4, 2] : []);
+          segment(ctx, x, 13, x + 14, 13);
+          ctx.setLineDash([]);
+          ctx.fillText(em.label, x + 18, 13);
+          x += ctx.measureText(em.label).width + 30;
+        }
+        if (this.us30Overlay.box) {
+          ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
+          ctx.fillRect(x, 8, 10, 10);
+          ctx.strokeStyle = 'rgba(37, 99, 235, 0.7)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, 8, 10, 10);
+          ctx.fillStyle = '#2563eb';
+          ctx.fillText('U1 开盘箱体', x + 15, 13);
+        }
+        ctx.restore();
+        return;
+      }
       if (this.higher) {
         ctx.fillStyle = ink;
         ctx.fillText(higherName(this.periodSeconds), 9, 13);
