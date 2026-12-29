@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f5f6f7">
 <title>黄金哨兵 · 现货黄金预警</title>
-<link rel="stylesheet" href="style.css?v=edb7a36b2e">
+<link rel="stylesheet" href="style.css?v=7b092c8863">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -307,11 +307,11 @@
  <section class="card us30Overview" id="us30Overview" aria-label="US30 策略组合总览">
   <div class="us30OverviewHead">
    <div>
-    <h2>US30 零隔夜四策略云端模拟</h2>
-    <p id="us30OverviewMeta">U1 美盘突破 · U2 道指标普回归 · U3 欧盘低吸 · U4 开盘/数据阶梯突破（附原版静默对照）· 全零隔夜</p>
+    <h2>US30 零隔夜五策略云端模拟</h2>
+    <p id="us30OverviewMeta">U1 美盘突破 · U2 道指标普回归 · U3 欧盘低吸 · U4 双窗阶梯（附原版对照）· U4-MF 欧美多因子顺势阶梯 · 全零隔夜</p>
    </div>
    <div class="us30AlertBadge">
-    <span class="us30PillPopup">🔔 浏览器弹窗 · U4 钉钉双场汇总</span>
+    <span class="us30PillPopup">🔔 浏览器弹窗 · U4 / U4-MF 钉钉汇总</span>
     <span class="us30PillMute">U1–U3 不推钉钉</span>
    </div>
   </div>
@@ -345,6 +345,10 @@
    <div>
     <b>U4 · 开盘/数据阶梯突破（正金字塔 OCO · 1 秒逐笔）</b>
     <p>仅在北京时间冬令 21:30–21:45（数据窗口）与 22:30–22:40（美股开盘）（夏令 20:30–20:45 与 21:30–21:40）自动铺单，两场打完于北京 22:40（夏令 21:40）发送钉钉汇总战报：首25/层30、手数 0.15→0.10 正金字塔递减（最多 6 层）、单边触发即撤反向（OCO）、盈利达 $30 启动 30% 回撤锁利、全局 $100 硬止损、到点强平。2 年 497 日 Exness 实盘逐笔 +$2,200（PF 1.51，回撤 $405）；后台同步静默记录「首0.8/层1.2 截图原版」供实时对比。</p>
+   </div>
+   <div>
+    <b>U4-MF · 多因子顺势阶梯突破（不限固定窗口 · H4+H1+M15）</b>
+    <p>欧美活跃时段北京时间冬令 15:00–次日 04:45（夏令 14:00–03:45）每根 M15 收盘自动评估四重共振：① H4 均线多空排列；② H1 趋势与 EMA50 斜率共振；③ M15 近 6 柱健康回踩 EMA50；④ M15 强实体上破/下破前 3 柱高低点。通过即入第 1 层 0.15 手，顺势每 0.85×ATR 递减加仓至 6 层（0.15→0.10），配 2.2×ATR 初始止损 / 2.0×ATR 结构移动止损 / 全局 $100 硬止损，最长 4 小时且次日北京 04:50（夏令 03:50）零隔夜强平。5 年 Exness 实证连续 5 年盈利（+$3,847，PF 1.24，盈亏比 3.57:1，回撤 $548）。</p>
    </div>
   </div>
  </section>
@@ -875,5 +879,5 @@
 <script src="market-context.js?v=67da1b8867"></script>
 <script src="exness-reference.js"></script>
 <script src="analysis.js?v=12a8237b9f"></script>
-<script src="app.js?v=9be6c505e6"></script>
+<script src="app.js?v=a88ffa85a7"></script>
 </body></html>

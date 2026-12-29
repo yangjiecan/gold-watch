@@ -2564,12 +2564,12 @@ const autoCloud=(()=>{
  const sameEntry=(a,b)=>!!a&&!!b&&a.start===b.start&&a.entry===b.entry&&a.side===b.side;
  const durationText=seconds=>(seconds>=60?Math.floor(seconds/60)+' 分 ':'')+seconds%60+' 秒';
  const versionName=v=>v==='Z1'?'日内噪声带':v==='S6'?'伦敦 ORB':v==='N2'?'美盘 ORB':v==='A1'?'亚盘高胜率':
-    v==='U1'?'美盘开盘突破':v==='U2'?'道指标普回归':v==='U3'?'欧盘回调低吸':v==='U4'?'开盘阶梯突破':v===7?'分段锁盈':'动态止损';
+    v==='U1'?'美盘开盘突破':v==='U2'?'道指标普回归':v==='U3'?'欧盘回调低吸':v==='U4'?'开盘阶梯突破':v==='U4-MF'?'多因子顺势阶梯':v===7?'分段锁盈':'动态止损';
  function versionTag(parent,v,caption=versionName(v)){
     const tag=line(parent,'span','','versionTag');
     tag.dataset.dv=v;
     const code=line(tag,'span','','versionCode');
-    if(['Z1','S6','N2','A1','U1','U2','U3','U4'].includes(v))code.append(v);
+    if(['Z1','S6','N2','A1','U1','U2','U3','U4','U4-MF'].includes(v))code.append(v);
     else{
        code.innerHTML=icon(v===7?'dSteps':'dGuard',22);
        code.append('V'+v);
@@ -2578,7 +2578,7 @@ const autoCloud=(()=>{
     return tag;
  }
  const cloudLive=()=>!$('autoCloud').hidden||tab==='us30';
- for(const version of ['Z1','S6','N2','A1','U1','U2','U3','U4'])versionTag($('dReminder'),version);
+ for(const version of ['Z1','S6','N2','A1','U1','U2','U3','U4','U4-MF'])versionTag($('dReminder'),version);
  line($('dReminder'),'span','V4 / V7 已静默（仅云端记账）','idTag');
  let holdings=[],holdingKey='';
  const checks=[],composite=null;
@@ -2722,7 +2722,7 @@ const autoCloud=(()=>{
     }
     function us30Of(e){
        if(e.source!=='us30')return null;
-       if(['U1','U2','U3','U4'].includes(e.id))return e.id;
+       if(['U1','U2','U3','U4','U4-MF'].includes(e.id))return e.id;
        return null;
     }
     const tagOf=e=>versionOf(e)??intradayOf(e)??us30Of(e);
@@ -2744,7 +2744,7 @@ const autoCloud=(()=>{
        return !!e&&['open','close'].includes(e.kind)&&[1,-1].includes(e.side)&&
           [60,300,900,3600].includes(e.period)&&Object.hasOwn(labels,e.source)&&
           (e.source==='main'?e.id==='main':e.source==='intraday'?['Z1','S6','N2','A1'].includes(e.id):
-             e.source==='us30'?['U1','U2','U3','U4'].includes(e.id):[...ids,'F'].includes(e.id))&&
+             e.source==='us30'?['U1','U2','U3','U4','U4-MF'].includes(e.id):[...ids,'F'].includes(e.id))&&
           Number.isSafeInteger(e.start)&&e.start>0&&Number.isFinite(e.entry)&&e.entry>0&&
           (e.kind==='open'||Number.isSafeInteger(e.finished)&&e.finished>=e.start&&
              Number.isFinite(e.net)&&Number.isFinite(e.exit)&&e.exit>0);
@@ -2818,7 +2818,7 @@ const autoCloud=(()=>{
     }
     const fmtPx=(e,v)=>us30Of(e)?fmt(v,1):fmt(v);
     const outcome=e=>{
-       if(us30Of(e)==='U4'){
+       if(us30Of(e)==='U4'||us30Of(e)==='U4-MF'){
           const meta=e.fills?'（'+e.fills+'层 '+fmt(e.totalLots??0,2)+'手）':'';
           return (e.net===0?'持平':(e.net>0?'盈利 ':'亏损 ')+fmt(Math.abs(e.net),2)+' 美元')+meta;
        }
@@ -2838,12 +2838,16 @@ const autoCloud=(()=>{
     }
     const summary=r=>{
        const e=r.events[0];
-       if(e.kind==='close')return (us30Of(e)==='U4'?'均价 ':'开仓 ')+fmtPx(e,e.entry)+' → 平仓 '+fmtPx(e,e.exit)+
+       if(e.kind==='close')return (us30Of(e)==='U4'||us30Of(e)==='U4-MF'?'均价 ':'开仓 ')+fmtPx(e,e.entry)+' → 平仓 '+fmtPx(e,e.exit)+
           (e.reason&&r.events.every(x=>x.reason===e.reason)?' · '+e.reason:'');
        if(us30Of(e)==='U4'){
           const win=e.windowLabel?e.windowLabel+' · ':'';
           const endPart=Number.isSafeInteger(e.end)?' · 强平 '+hm(e.end)+' 北京':'';
           return win+'首层 '+fmt(e.entry,1)+' · 阶梯正金字塔 OCO · 总止损 $'+fmt(e.stop,0)+endPart;
+       }
+       if(us30Of(e)==='U4-MF'){
+          const endPart=Number.isSafeInteger(e.end)?' · 强平 '+hm(e.end)+' 北京':'';
+          return '四因子共振 · 首层 '+fmt(e.entry,1)+' · 初始止损 '+fmt(e.stop,1)+' · 顺势 6 层正金字塔'+endPart;
        }
        if(us30Of(e)){
           const takePart=Number.isFinite(e.take)&&e.take>0?'止盈 '+fmt(e.take,1):
@@ -2903,7 +2907,7 @@ const autoCloud=(()=>{
           line(article,'div',summary(r));
           if(!close&&versionOf(e)===7&&e.caution)line(article,'small','缩短止盈 · '+e.caution);
        }
-       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'黄金日内与 US30 指数策略独立开平仓（US30 仅浏览器弹窗，U4 双场打完于北京 22:40/21:40 推钉钉汇总）。仅为模拟，持仓以最新状态为准。');
+       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'黄金日内与 US30 指数策略独立开平仓（US30 仅浏览器弹窗，U4 / U4-MF 收盘推钉钉汇总）。仅为模拟，持仓以最新状态为准。');
        banner.hidden=false;
     }
     function announce(rows){
@@ -4738,7 +4742,7 @@ const autoCloud=(()=>{
     const histUrl=new URL('history',endpoint).href;
     let period=300,len=96,showGuides=true,showEma=true;
     let marketData=null,us30Summary=null,us30Ladder=null,fetching=false,lastFetch=0,staleSummary=false;
-    const histCache={U1:null,U2:null,U3:null,U4:null,'U4-RAW':null};
+    const histCache={U1:null,U2:null,U3:null,U4:null,'U4-RAW':null,'U4-MF':null};
     const simStoreKey='us30-ladder-sim-v1';
     const fmtUsd=(v,signed=false)=>Number.isFinite(v)?(signed&&v>0?'+':v<0?'-':'')+'$'+Math.abs(v).toFixed(2):'—';
 
@@ -5040,6 +5044,12 @@ const autoCloud=(()=>{
                 if(u4Act.positions?.length)lines.push({name:'U4均价',value:u4Act.avgEntry,color:'#d97706'});
                 if(u4Act.buyEnabled)for(let k=0;k<Math.min(2,u4Act.buyLevels?.length??0);k++)lines.push({name:'U4买'+(k+1),value:u4Act.buyLevels[k],color:'#16a34a'});
                 if(u4Act.sellEnabled)for(let k=0;k<Math.min(2,u4Act.sellLevels?.length??0);k++)lines.push({name:'U4卖'+(k+1),value:u4Act.sellLevels[k],color:'#dc2626'});
+             }
+             const mfAct=us30Ladder?.u4mf?.active;
+             if(mfAct){
+                if(mfAct.positions?.length)lines.push({name:'MF均价',value:mfAct.avgEntry,color:'#0d9488'});
+                if(Number.isFinite(mfAct.stopPx))lines.push({name:mfAct.trailed?'MF移损':'MF止损',value:mfAct.stopPx,color:'#AC4239'});
+                for(let k=0;k<Math.min(2,mfAct.nextLevels?.length??0);k++)lines.push({name:'MF加'+(mfAct.positions.length+k+1),value:mfAct.nextLevels[k],color:mfAct.side===1?'#16a34a':'#dc2626'});
              }
              if(u){
                 for(const k of ['u1','u2','u3']){
@@ -5353,6 +5363,89 @@ const autoCloud=(()=>{
           }
           pane.append(det);
        }
+       // U4-MF 不限固定窗口多因子顺势阶梯副本（独立全宽特性卡片 + 实时四因子雷达）
+       const mf=l.u4mf;
+       if(mf){
+          const fp=line(root,'article','','us30LadderFeatured');
+          const fh=line(fp,'div','','us30CardHead');
+          const ftw=line(fh,'div','','us30CardTitle');
+          const fbd=line(ftw,'span',mf.id,'us30Badge');fbd.dataset.id=mf.id;
+          const ftb=document.createElement('div');
+          line(ftb,'strong',mf.label+'（不限固定窗口 · 欧美盘全时段）');
+          const sessRange=dst?'北京 14:00–次日 03:45（夏令）':'北京 15:00–次日 04:45（冬令）';
+          const closeClock=dst?'03:50':'04:50';
+          line(ftb,'div',mf.tag+' · '+sessRange+' · 弹窗 + '+sumTxt+'/'+closeClock+' 钉钉汇总','idMeta');
+          ftw.append(ftb);
+          const mAct=mf.active;
+          const fst=line(fh,'span','','us30State');
+          if(mAct){
+             fst.textContent=(mAct.side===1?'上破持多':'下破持空')+' '+mAct.positions.length+'/6 层 · '+fmtUsd(mAct.floating,true);
+             fst.dataset.tone=mAct.side===1?'open-long':'open-short';
+          }else{
+             fst.textContent=mf.lastDecision?.reason||(mf.inSession?'四因子扫描中':'等待 '+sessRange);
+             if(mf.context?.ready&&mf.context.trendDir!==0&&mf.context.pullbackOk)fst.dataset.tone='ready';
+          }
+          // 实时四因子共振雷达条
+          const rad=line(fp,'div','','us30MfRadar');
+          const c=mf.context;
+          const chip=(txt,ok,dir=0)=>{
+             const sp=line(rad,'span',txt,'us30MfChip');
+             if(ok)sp.dataset.ok='1';
+             else if(dir<0)sp.dataset.dir='-1';
+          };
+          if(!c||!c.ready){
+             const bInfo=c?.bars?('M15 '+c.bars.m15+'/60 · H1 '+c.bars.h1+'/206 · H4 '+c.bars.h4+'/55'):'正在拉取多周期 K 线';
+             chip('⏳ 多周期预热中：'+bInfo,false);
+          }else{
+             const dirTxt=d=>d===1?'多头 ↗':d===-1?'空头 ↘':'震荡';
+             chip('① H4 趋势：'+dirTxt(c.h4Dir),c.h4Dir===1,c.h4Dir);
+             chip('② H1 趋势+斜率：'+dirTxt(c.h1Dir),c.h1Dir===1,c.h1Dir);
+             chip('③ M15 回踩E50：'+(c.trendDir===0?'待共振':c.pullbackOk?'已回踩 ✓':'待回踩'),c.trendDir!==0&&c.pullbackOk);
+             chip('④ M15 强实体突破：'+(c.breakoutOk?(c.breakSide===1?'已上破 ✓':'已下破 ✓'):'等待收破'),c.breakoutOk,c.breakSide);
+             line(rad,'span','M15 ATR '+fmtPt(c.m15Atr)+' · E50 '+fmtPt(c.m15Ema50),'us30MfMeta');
+          }
+          if(mAct){
+             const pb=line(fp,'div','','us30PosBox');
+             pb.dataset.side=String(mAct.side);
+             const top=line(pb,'div','','us30PosTop');
+             line(top,'strong',(mAct.side===1?'↗ 上破顺势做多':'↘ 下破顺势做空')+' · 已加 '+mAct.positions.length+'/6 层（'+mAct.totalLots.toFixed(2)+' 手）');
+             const pnl=line(top,'span',fmtUsd(mAct.floating,true),'us30PosPnl');
+             pnl.dataset.sign=mAct.floating>0?'up':mAct.floating<0?'down':'';
+             const pg=line(pb,'div','','us30PosGrid');
+             const kv=(k,v)=>{const d=document.createElement('div');d.append(k+' ');line(d,'b',v);pg.append(d)};
+             kv('加权均价',fmtPt(mAct.avgEntry));
+             kv(mAct.trailed?'ATR 移动止损(已锁)':'初始止损',fmtPt(mAct.stopPx));
+             kv('下一加仓价',mAct.nextLevels?.length?fmtPt(mAct.nextLevels[0]):'已满 6 层');
+             kv('强平时间(京)',hm(mAct.endSec));
+          }
+          const mMet=line(fp,'div','','us30Metrics');
+          const mmr=(k,v,cls='')=>{const d=document.createElement('div');d.append(k);line(d,'b',v,cls);mMet.append(d)};
+          mmr('累计胜 / 场',mf.wins+' / '+mf.n+(mf.n?' ('+(100*mf.wins/mf.n).toFixed(1)+'%)':''));
+          mmr('累计净盈亏',fmtUsd(mf.net,true),mf.net>0?'us30PosNum':mf.net<0?'us30NegNum':'');
+          mmr('今日战绩',mf.today.n+' 场 · '+fmtUsd(mf.today.net,true),mf.today.net>0?'us30PosNum':mf.today.net<0?'us30NegNum':'');
+          mmr('最大回撤',fmtUsd(mf.drawdown));
+
+          const mDet=document.createElement('details');
+          mDet.className='us30Hist';mDet.dataset.lid='U4-MF';
+          if(openDetails.has('U4-MF'))mDet.open=true;
+          line(mDet,'summary','最近多因子阶梯结算记录（'+mf.n+' 场）');
+          const mUl=line(mDet,'ul','','us30HistList');
+          const mRows=histCache['U4-MF']??mf.details??[];
+          if(!mRows.length){
+             line(mUl,'li','暂无已结算记录（满足 H4+H1+M15 四因子共振即自动开仓）');
+          }else{
+             for(const d of mRows.slice(0,15)){
+                const li=document.createElement('li');
+                const ls=document.createElement('span');
+                ls.textContent=(d.side===1?'上破做多':'下破做空')+' · '+quoteTime(d.finished).slice(0,11)+' · '+d.fills+'层('+(d.totalLots??0).toFixed(2)+'手) · '+fmtPt(d.entry)+'→'+fmtPt(d.exit)+' · '+d.reason;
+                const rb=document.createElement('b');
+                rb.textContent=fmtUsd(d.net,true);
+                rb.className=d.net>0?'us30PosNum':d.net<0?'us30NegNum':'';
+                li.append(ls,rb);mUl.append(li);
+             }
+          }
+          fp.append(mDet);
+       }
     }
     async function fetchMarket(force=false){
        if(fetching||tab!=='us30')return;
@@ -5432,7 +5525,7 @@ const autoCloud=(()=>{
        data?.intraday?.z1mf?.position||data?.intraday?.s6mf?.position||data?.intraday?.n2mf?.position||
        data?.intraday?.r1?.position||
        (data?.us30?.totals?.openCount>0)||
-       !!data?.us30Ladder?.u4?.active||!!data?.us30Ladder?.session?.activeWindow||
+       !!data?.us30Ladder?.u4?.active||!!data?.us30Ladder?.u4mf?.active||!!data?.us30Ladder?.session?.activeWindow||
        (data?.indexHedge?.positions?.length>0)||data?.indexHedge?.session?.active;
     // 入场只可能发生在每分钟第 3–13 秒，给设备与云端的时差留出余量。
     const sec=Math.floor(marketClock()/1000)%60;
