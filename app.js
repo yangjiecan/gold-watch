@@ -2903,7 +2903,7 @@ const autoCloud=(()=>{
           line(article,'div',summary(r));
           if(!close&&versionOf(e)===7&&e.caution)line(article,'small','缩短止盈 · '+e.caution);
        }
-       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'黄金日内与 US30 指数策略独立开平仓（US30 仅浏览器弹窗，不推钉钉）。仅为模拟，持仓以最新状态为准。');
+       line(notice,'p',(shown.length>6?'其余成交请查看记录。':'')+'黄金日内与 US30 指数策略独立开平仓（US30 仅浏览器弹窗，U4 双场打完于北京 22:40/21:40 推钉钉汇总）。仅为模拟，持仓以最新状态为准。');
        banner.hidden=false;
     }
     function announce(rows){
@@ -5106,7 +5106,8 @@ const autoCloud=(()=>{
        }
        // 底部实时指标栏
        const bx=us30Summary?.box,ctx=us30Summary?.context,spx=marketData?.us500||us30Summary?.live?.us500;
-       text('us30BoxStat',bx?.available?fmtPt(bx.low)+' ~ '+fmtPt(bx.high)+'（宽 '+fmtPt(bx.width)+' 点）':(bx?.reason||'等待 09:30–09:50 ET'));
+       const dstBox=us30Summary?.session?.dst;
+       text('us30BoxStat',bx?.available?fmtPt(bx.low)+' ~ '+fmtPt(bx.high)+'（宽 '+fmtPt(bx.width)+' 点）':(bx?.reason||'等待北京 '+(dstBox?'21:30–21:50':'22:30–22:50')+' 箱体'));
        text('us30RelStat',ctx?.readyCross?(ctx.rel3Bp>0?'+':'')+ctx.rel3Bp.toFixed(1)+' bp（±40bp 触发）':'预热中');
        text('us30EmaStat',ctx?.readyH1?'E50 '+fmtPt(ctx.ema50)+' / E200 '+(ctx.ema200?fmtPt(ctx.ema200):'预热 '+(ctx.bars??0)+'/200'):'预热中');
        text('us30AtrStat',ctx?.atr14?fmtPt(ctx.atr14)+' 点':'—');
@@ -5161,10 +5162,11 @@ const autoCloud=(()=>{
        // 仅保留展开状态，重绘 3 张策略卡片
        const openDetails=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.uid));
        root.replaceChildren();
+       const dstU=u.session?.dst;
        const specs=[
-          {key:'u1',id:'U1',periodText:'5 分钟 · 趋势突破',desc:'美东 09:30–09:50 箱体突破 · 移动止损 · 15:50 ET 强平'},
-          {key:'u2',id:'U2',periodText:'1 小时 · 相对均值回归',desc:'美盘 3h 道指−标普偏离 ≥ ±40bp 反向回归 · 4h/15:50 强平'},
-          {key:'u3',id:'U3',periodText:'1 小时 · 欧盘低吸',desc:'美东 03:00（北京下午）EMA200 多头回踩 EMA50 · 09:25 ET 强平'}
+          {key:'u1',id:'U1',periodText:'5 分钟 · 趋势突破',desc:'北京 '+(dstU?'21:30–21:50':'22:30–22:50')+' 箱体突破 · 移动止损 · 次日 '+(dstU?'03:50':'04:50')+' 强平'},
+          {key:'u2',id:'U2',periodText:'1 小时 · 相对均值回归',desc:'美盘 3h 道指−标普偏离 ≥ ±40bp 反向回归 · 4h/次日 '+(dstU?'03:50':'04:50')+' 强平'},
+          {key:'u3',id:'U3',periodText:'1 小时 · 欧盘低吸',desc:'北京 '+(dstU?'15:00':'16:00')+' EMA200 多头回踩 EMA50 · '+(dstU?'21:25':'22:25')+' 强平'}
        ];
        for(const s of specs){
           const b=u[s.key];
@@ -5213,7 +5215,7 @@ const autoCloud=(()=>{
              if(bx?.available){
                 row.innerHTML='今日箱体：上沿 <b>'+fmtPt(bx.high)+'</b> · 下沿 <b>'+fmtPt(bx.low)+'</b> · 宽 <b>'+fmtPt(bx.width)+' 点</b>';
              }else{
-                row.textContent='开盘箱体：'+(bx?.reason||'等待美东 09:30–09:50（北京 '+(u.session?.dst?'21:30':'22:30')+'）');
+                row.textContent='开盘箱体：'+(bx?.reason||'等待北京 '+(u.session?.dst?'21:30–21:50':'22:30–22:50')+' 开盘箱体');
              }
              gauge.append(row);
           }else if(b.id==='U2'){
@@ -5277,16 +5279,18 @@ const autoCloud=(()=>{
        root.replaceChildren();
        const head=line(root,'div','','us30OverviewHead');
        const left=document.createElement('div');
-       line(left,'h2','U4 · 云端定时阶梯突破（08:30 数据 + 09:30 美股开盘 · 1 秒逐笔）');
        const dst=l.session?.dst;
-       line(left,'p','北京 '+(dst?'20:30–20:45（数据）与 21:30–21:40（美股开盘）':'21:30–21:45（数据）与 22:30–22:40（美股开盘）')+' 自动铺单；其余震荡时段严格休眠不开单。');
+       const w1Txt=dst?'20:30':'21:30',w1End=dst?'20:45':'21:45',w2Txt=dst?'21:30':'22:30',sumTxt=dst?'21:40':'22:40';
+       line(left,'h2','U4 · 云端定时阶梯突破（北京 '+w1Txt+' 数据 + '+w2Txt+' 美股开盘 · 1 秒逐笔）');
+       line(left,'p','北京时间 '+w1Txt+'–'+w1End+'（数据）与 '+w2Txt+'–'+sumTxt+'（美股开盘）自动铺单，'+sumTxt+' 两场打完自动发钉钉汇总战报；其余震荡时段严格休眠不开单。');
        head.append(left);
        const badgeWrap=line(head,'div','','us30AlertBadge');
        if(l.session?.activeWindow){
           line(badgeWrap,'span','⚡ 窗口运行中 · 1秒采样','us30PillPopup');
        }else{
-          line(badgeWrap,'span','⏰ 等待下一黄金窗口','us30PillMute');
+          line(badgeWrap,'span','⏰ 等待北京 '+w1Txt+' / '+w2Txt,'us30PillMute');
        }
+       line(badgeWrap,'span','📨 北京 '+sumTxt+' 钉钉双场汇总','us30PillPopup');
        const grid=line(root,'div','','us30LadderGrid');
        for(const key of ['u4','u4raw']){
           const b=l[key];
@@ -5297,7 +5301,7 @@ const autoCloud=(()=>{
           const bd=line(tw,'span',b.id,'us30Badge');bd.dataset.id=b.id;
           const tb=document.createElement('div');
           line(tb,'strong',b.label+(b.silent?'（静默对照）':''));
-          line(tb,'div',b.tag+(b.silent?' · 不弹窗仅对比':' · 浏览器弹窗已接通'),'idMeta');
+          line(tb,'div',b.tag+(b.silent?' · 不弹窗仅对比':' · 弹窗 + 北京 '+sumTxt+' 钉钉汇总'),'idMeta');
           tw.append(tb);
           const act=b.active;
           const st=line(ph,'span','','us30State');
@@ -5305,7 +5309,7 @@ const autoCloud=(()=>{
              st.textContent=act.positions?.length?(act.windowLabel+' · 买'+act.buyCount+'/卖'+act.sellCount+' · '+fmtUsd(act.floating,true)):(act.windowLabel+' · 挂单等待中');
              st.dataset.tone=act.positions?.length?(act.floating>=0?'open-long':'open-short'):'ready';
           }else{
-             st.textContent=b.lastDecision?.reason||'等待美东 08:30 / 09:30 窗口';
+             st.textContent=b.lastDecision?.reason||'等待北京 '+w1Txt+' / '+w2Txt+' 窗口';
           }
           if(act){
              const pb=line(pane,'div','','us30PosBox');
